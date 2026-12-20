@@ -349,6 +349,15 @@ public static class Program
         Check(rebuilt.Buttons.Select(b => b.Name).SequenceEqual(new[] { "P1B2", "P1B3", "P1B1", "EXIT" }), "rebuilt list follows the new order");
         Check(rebuilt.Find("P1B2")!.Red == 50 && rebuilt.Find("P1B1")!.Red == 1, "wired buttons keep their ports");
         Check(rebuilt.Find("P1B3")!.Red == 4 && rebuilt.Find("EXIT")!.Red == 7 && skipped.Count == 0, "new buttons take the free ports");
+        var named = new Cabinet();
+        Check(named.NameOf(BoardKind.UltimateIo, 2) == "I-PAC Ultimate I/O #2", "boards without a name show kind and number");
+        named.SetName(BoardKind.UltimateIo, 2, "  Players 3 and 4 ");
+        named.SetName(BoardKind.UltimateIo, 1, "Players 1 and 2");
+        named.SetName(BoardKind.UltimateIo, 1, "Main panel");
+        Check(named.NameOf(BoardKind.UltimateIo, 2) == "Players 3 and 4" && named.NameOf(BoardKind.UltimateIo, 1) == "Main panel" && named.Boards.Count == 2, "boards can be named and renamed");
+        named.SetName(BoardKind.UltimateIo, 2, "");
+        Check(named.Boards.Count == 1 && named.NameOf(BoardKind.UltimateIo, 2).StartsWith("I-PAC"), "a blank name takes it away");
+        Check(Cabinet.Rebuild(named, new[] { "P1B1" }, BoardKind.UltimateIo, 1).Cabinet.NameOf(BoardKind.UltimateIo, 1) == "Main panel", "remaking the button list keeps board names");
         var crowded = Cabinet.Rebuild(new Cabinet(), Enumerable.Range(1, 40).Select(i => "B" + i), BoardKind.NanoLed, 1);
         Check(crowded.Cabinet.Buttons.Count == 20 && crowded.Skipped.Count == 20, "buttons that don't fit are reported");
         var playersBack = Cabinet.InOrder(names).Players();

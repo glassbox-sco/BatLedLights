@@ -7,6 +7,8 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using BatLedLights.Core;
 using BatLedLights.Core.Hardware;
@@ -18,6 +20,19 @@ public partial class MainWindow : Window
     readonly ConfigFolder _config = ConfigFolder.Default();
     SetupSettings _setup = new();
     bool _ready;
+
+    /// <summary>
+    /// Set by "--screenshots &lt;folder&gt;": the build uses it to save a picture of every tab and close, so the look can
+    /// be checked without a person. Nothing is sent to the lights in this mode.
+    /// </summary>
+    readonly string? _shots = ShotsFolder();
+
+    static string? ShotsFolder()
+    {
+        var args = Environment.GetCommandLineArgs();
+        int i = Array.FindIndex(args, a => a.Equals("--screenshots", StringComparison.OrdinalIgnoreCase));
+        return i >= 0 && i + 1 < args.Length ? args[i + 1] : null;
+    }
 
     public MainWindow()
     {
@@ -31,11 +46,6 @@ public partial class MainWindow : Window
         }
 
         BoardColumn.ItemsSource = Enum.GetValues<BoardKind>();
-        var kinds = new[] { BoardKind.UltimateIo, BoardKind.PacLed64, BoardKind.NanoLed };
-        NewBoard.ItemsSource = kinds.Select(k => new BoardChoice(k, 1, UltimarcProtocol.DisplayName(k))).ToList();
-        NewBoard.SelectedIndex = 0;
-        NewBoardId.ItemsSource = Enumerable.Range(1, 4).ToList();
-        NewBoardId.SelectedIndex = 0;
 
         LiveBox.IsChecked = _setup.LiveOnCabinet;
         AutoUpdateBox.IsChecked = _setup.CheckForUpdates;
@@ -63,6 +73,7 @@ public partial class MainWindow : Window
         LoadColours();
         _ready = true;
 
+        if (_shots != null) { await TakeShots(_shots); return; }
         if (_setup.CheckForUpdates) await CheckForUpdates(quiet: true);
     }
 
@@ -73,6 +84,7 @@ public partial class MainWindow : Window
     /// <summary>Sends a command to the lighting in the background. Quietly does nothing if it can't be started.</summary>
     void Send(params string[] args)
     {
+        if (_shots != null) return;
         if (!EngineLink.Send(args))
             FooterText.Text = "Couldn't reach BatLedLights.exe. Keep it in the same folder as this window.";
     }
@@ -81,6 +93,45 @@ public partial class MainWindow : Window
     {
         try { return read(); }
         catch (InvalidDataException ex) { Problem($"{what} couldn't be read, so it was left alone.\n\n{ex.Message}"); return null; }
+    }
+
+    async System.Threading.Tasks.Task TakeShots(string folder)
+    {
+        Directory.CreateDirectory(folder);
+        string[] names = { "1-cabinet", "2-games", "3-animations", "4-when", "5-colours", "6-settings", "7-about" };
+        for (int i = 0; i < Tabs.Items.Count && i < names.Length; i++)
+        {
+            Tabs.SelectedIndex = i;
+            await Settle();
+            Shot(Path.Combine(folder, names[i] + ".png"));
+            if (i == 0 && _rows.Count > 0)
+            {
+                WiringGrid.SelectedIndex = 0;
+                WiringGrid.CurrentCell = new DataGridCellInfo(_rows[0], BoardColumn);
+                WiringGrid.BeginEdit();
+                await Settle();
+                Shot(Path.Combine(folder, "1b-cabinet-editing.png"));
+                WiringGrid.CancelEdit();
+            }
+        }
+        Close();
+    }
+
+    async System.Threading.Tasks.Task Settle()
+    {
+        await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        await System.Threading.Tasks.Task.Delay(500);
+    }
+
+    void Shot(string file)
+    {
+        UpdateLayout();
+        var picture = new RenderTargetBitmap((int)ActualWidth, (int)ActualHeight, 96, 96, PixelFormats.Pbgra32);
+        picture.Render(this);
+        var png = new PngBitmapEncoder();
+        png.Frames.Add(BitmapFrame.Create(picture));
+        using var f = File.Create(file);
+        png.Save(f);
     }
 
     // ================================================================== cabinet
@@ -105,12 +156,6 @@ public partial class MainWindow : Window
         var menu = _cabinet.MenuButtons();
         if (menu.Count > 0) MenuNames.Text = string.Join(", ", menu);
 
-        var first = _cabinet.Buttons.FirstOrDefault();
-        if (first != null)
-        {
-            NewBoard.SelectedItem = ((List<BoardChoice>)NewBoard.ItemsSource).FirstOrDefault(c => c.Kind == first.Board);
-            NewBoardId.SelectedItem = first.BoardId;
-        }
         ShowWiringProblems();
     }
 
@@ -133,8 +178,9 @@ public partial class MainWindow : Window
         CommitGrid();
         var names = ButtonNames.For(_playerRows.Select(p => (p.Buttons, p.Start, p.Coin)),
             MenuNames.Text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
-        var board = (NewBoard.SelectedItem as BoardChoice)?.Kind ?? BoardKind.UltimateIo;
-        int id = NewBoardId.SelectedItem is int i ? i : 1;
+        var choice = NewBoard.SelectedItem as BoardChoice;
+        var board = choice?.Kind ?? BoardKind.UltimateIo;
+        int id = choice?.Id ?? 1;
 
         var current = BuildCabinet();
         var dropped = current.Buttons.Where(b => !names.Contains(b.Name, StringComparer.OrdinalIgnoreCase)).Select(b => b.Name).ToList();
@@ -148,10 +194,14 @@ public partial class MainWindow : Window
         foreach (var b in cabinet.Buttons) _rows.Add(WiringRow.From(b));
         SaveWiring();
         if (skipped.Count > 0)
-            Problem($"There weren't enough free ports on the {UltimarcProtocol.DisplayName(board)} for: {string.Join(", ", skipped)}.\n\nAdd them by hand on another board.");
+            Problem($"There weren't enough free ports on {cabinet.NameOf(board, id)} for: {string.Join(", ", skipped)}.\n\nAdd them by hand on another board.");
     }
 
-    Cabinet BuildCabinet() => new() { Buttons = _rows.Select(r => r.ToWiring()).Where(b => b.Name.Length > 0).ToList() };
+    Cabinet BuildCabinet() => new()
+    {
+        Boards = _cabinet.Boards,
+        Buttons = _rows.Select(r => r.ToWiring()).Where(b => b.Name.Length > 0).ToList(),
+    };
 
     /// <summary>Finishes any cell being edited, so its value is in the rows.</summary>
     void CommitGrid()
@@ -200,27 +250,68 @@ public partial class MainWindow : Window
 
     void RefreshBoards_Click(object sender, RoutedEventArgs e) => RefreshBoards();
 
+    List<(BoardKind Kind, int Id)> _found = new();
+
     void RefreshBoards()
     {
-        List<(BoardKind Kind, int Id, HidInterface? Commands, HidInterface? Bulk)> found;
-        try { found = BoardFinder.Match(HidDevices.List()); }
-        catch (Exception ex) { found = new(); BoardsText.Text = "Couldn't look for boards: " + ex.Message; }
+        try { _found = BoardFinder.Match(HidDevices.List()).Select(f => (f.Kind, f.Id)).ToList(); }
+        catch (Exception ex) { _found = new(); BoardsText.Text = "Couldn't look for boards: " + ex.Message; }
 
-        var choices = found.Select(f => new BoardChoice(f.Kind, f.Id, $"{UltimarcProtocol.DisplayName(f.Kind)} #{f.Id}")).ToList();
-        if (found.Count == 0)
+        if (_found.Count == 0)
         {
             BoardsText.Text = "None found. You can still set everything up here and try it on the cabinet later.";
             StatusText.Text = "No LED board plugged in";
-            choices = new[] { BoardKind.UltimateIo, BoardKind.PacLed64, BoardKind.NanoLed }
-                .Select(k => new BoardChoice(k, 1, $"{UltimarcProtocol.DisplayName(k)} #1")).ToList();
         }
         else
         {
-            BoardsText.Text = string.Join("\n", choices.Select(c => c.Name));
-            StatusText.Text = choices.Count == 1 ? choices[0].Name + " found" : $"{choices.Count} LED boards found";
+            BoardsText.Text = _found.Count == 1
+                ? "Give it a name if you like."
+                : "Give each one a name so you can tell them apart. Two boards of the same kind need different board numbers, set with Ultimarc's own tool.";
+            StatusText.Text = _found.Count == 1 ? _cabinet.NameOf(_found[0].Kind, _found[0].Id) + " found" : $"{_found.Count} LED boards found";
         }
+        BoardNames.ItemsSource = _found.Select(f => new FoundBoard
+        {
+            Kind = f.Kind, Id = f.Id,
+            Plain = $"{UltimarcProtocol.DisplayName(f.Kind)} #{f.Id}",
+            Name = _cabinet.Boards.FirstOrDefault(b => b.Board == f.Kind && b.BoardId == f.Id)?.Name ?? "",
+        }).ToList();
+        FillBoardChoices();
+    }
+
+    /// <summary>
+    /// Boards to wire buttons to or light ports on: the ones plugged in first, by name, then the rest (so a cabinet
+    /// can be set up away from it), and any already used in the wiring.
+    /// </summary>
+    void FillBoardChoices()
+    {
+        var keys = new List<(BoardKind Kind, int Id)>(_found);
+        foreach (var b in _cabinet.Buttons) if (!keys.Contains((b.Board, b.BoardId))) keys.Add((b.Board, b.BoardId));
+        foreach (var k in new[] { BoardKind.UltimateIo, BoardKind.PacLed64, BoardKind.NanoLed })
+            for (int i = 1; i <= 4; i++)
+                if (!keys.Contains((k, i))) keys.Add((k, i));
+
+        var choices = keys.Select(k => new BoardChoice(k.Kind, k.Id,
+            _cabinet.NameOf(k.Kind, k.Id) + (_found.Contains(k) || _found.Count == 0 ? "" : "  (not plugged in)"))).ToList();
+
+        BoardChoice? Keep(ComboBox box) => box.SelectedItem is BoardChoice c ? choices.FirstOrDefault(x => x.Kind == c.Kind && x.Id == c.Id) : null;
+        var first = _cabinet.Buttons.FirstOrDefault();
+        var newPick = Keep(NewBoard) ?? (first != null ? choices.FirstOrDefault(c => c.Kind == first.Board && c.Id == first.BoardId) : null) ?? choices[0];
+        var findPick = Keep(FindBoard) ?? choices[0];
+        NewBoard.ItemsSource = choices;
+        NewBoard.SelectedItem = newPick;
         FindBoard.ItemsSource = choices;
-        FindBoard.SelectedIndex = 0;
+        FindBoard.SelectedItem = findPick;
+    }
+
+    void BoardName_LostFocus(object sender, RoutedEventArgs e)
+    {
+        if ((sender as TextBox)?.Tag is not FoundBoard b) return;
+        var name = ((TextBox)sender).Text.Trim();
+        if (name == _cabinet.Boards.FirstOrDefault(x => x.Board == b.Kind && x.BoardId == b.Id)?.Name) return;
+        _cabinet.SetName(b.Kind, b.Id, name);
+        CommitGrid();
+        SaveWiring();
+        RefreshBoards();
     }
 
     (BoardChoice Board, int Port)? FindTarget()

@@ -1,0 +1,23 @@
+{
+  "loop": true,
+  "frames": [
+    {
+      "ms": 300,
+      "all": "Blue",
+      "buttons": {}
+    },
+    {
+      "ms": 300,
+      "all": "Purple",
+      "buttons": {
+        "P1START": "White",
+        "P2START": "White"
+      }
+    },
+    {
+      "ms": 300,
+      "all": "Sky",
+      "buttons": {}
+    }
+  ]
+}

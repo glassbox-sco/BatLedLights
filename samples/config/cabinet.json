@@ -1,0 +1,274 @@
+{
+  "buttons": [
+    {
+      "name": "P1B1",
+      "board": "UltimateIo",
+      "boardId": 1,
+      "red": 1,
+      "green": 2,
+      "blue": 3,
+      "white": 0
+    },
+    {
+      "name": "P1B2",
+      "board": "UltimateIo",
+      "boardId": 1,
+      "red": 4,
+      "green": 5,
+      "blue": 6,
+      "white": 0
+    },
+    {
+      "name": "P1B3",
+      "board": "UltimateIo",
+      "boardId": 1,
+      "red": 7,
+      "green": 8,
+      "blue": 9,
+      "white": 0
+    },
+    {
+      "name": "P1B4",
+      "board": "UltimateIo",
+      "boardId": 1,
+      "red": 10,
+      "green": 11,
+      "blue": 12,
+      "white": 0
+    },
+    {
+      "name": "P1B5",
+      "board": "UltimateIo",
+      "boardId": 1,
+      "red": 13,
+      "green": 14,
+      "blue": 15,
+      "white": 0
+    },
+    {
+      "name": "P1B6",
+      "board": "UltimateIo",
+      "boardId": 1,
+      "red": 16,
+      "green": 17,
+      "blue": 18,
+      "white": 0
+    },
+    {
+      "name": "P1START",
+      "board": "UltimateIo",
+      "boardId": 1,
+      "red": 19,
+      "green": 20,
+      "blue": 21,
+      "white": 0
+    },
+    {
+      "name": "P1COIN",
+      "board": "UltimateIo",
+      "boardId": 1,
+      "red": 22,
+      "green": 23,
+      "blue": 24,
+      "white": 0
+    },
+    {
+      "name": "P2B1",
+      "board": "UltimateIo",
+      "boardId": 1,
+      "red": 25,
+      "green": 26,
+      "blue": 27,
+      "white": 0
+    },
+    {
+      "name": "P2B2",
+      "board": "UltimateIo",
+      "boardId": 1,
+      "red": 28,
+      "green": 29,
+      "blue": 30,
+      "white": 0
+    },
+    {
+      "name": "P2B3",
+      "board": "UltimateIo",
+      "boardId": 1,
+      "red": 31,
+      "green": 32,
+      "blue": 33,
+      "white": 0
+    },
+    {
+      "name": "P2B4",
+      "board": "UltimateIo",
+      "boardId": 1,
+      "red": 34,
+      "green": 35,
+      "blue": 36,
+      "white": 0
+    },
+    {
+      "name": "P2B5",
+      "board": "UltimateIo",
+      "boardId": 1,
+      "red": 37,
+      "green": 38,
+      "blue": 39,
+      "white": 0
+    },
+    {
+      "name": "P2B6",
+      "board": "UltimateIo",
+      "boardId": 1,
+      "red": 40,
+      "green": 41,
+      "blue": 42,
+      "white": 0
+    },
+    {
+      "name": "P2START",
+      "board": "UltimateIo",
+      "boardId": 1,
+      "red": 43,
+      "green": 44,
+      "blue": 45,
+      "white": 0
+    },
+    {
+      "name": "P2COIN",
+      "board": "UltimateIo",
+      "boardId": 1,
+      "red": 46,
+      "green": 47,
+      "blue": 48,
+      "white": 0
+    },
+    {
+      "name": "P3B1",
+      "board": "UltimateIo",
+      "boardId": 1,
+      "red": 49,
+      "green": 50,
+      "blue": 51,
+      "white": 0
+    },
+    {
+      "name": "P3B2",
+      "board": "UltimateIo",
+      "boardId": 1,
+      "red": 52,
+      "green": 53,
+      "blue": 54,
+      "white": 0
+    },
+    {
+      "name": "P3B3",
+      "board": "UltimateIo",
+      "boardId": 1,
+      "red": 55,
+      "green": 56,
+      "blue": 57,
+      "white": 0
+    },
+    {
+      "name": "P3B4",
+      "board": "UltimateIo",
+      "boardId": 1,
+      "red": 58,
+      "green": 59,
+      "blue": 60,
+      "white": 0
+    },
+    {
+      "name": "P3START",
+      "board": "UltimateIo",
+      "boardId": 1,
+      "red": 61,
+      "green": 62,
+      "blue": 63,
+      "white": 0
+    },
+    {
+      "name": "P4B1",
+      "board": "UltimateIo",
+      "boardId": 1,
+      "red": 64,
+      "green": 65,
+      "blue": 66,
+      "white": 0
+    },
+    {
+      "name": "P4B2",
+      "board": "UltimateIo",
+      "boardId": 1,
+      "red": 67,
+      "green": 68,
+      "blue": 69,
+      "white": 0
+    },
+    {
+      "name": "P4B3",
+      "board": "UltimateIo",
+      "boardId": 1,
+      "red": 70,
+      "green": 71,
+      "blue": 72,
+      "white": 0
+    },
+    {
+      "name": "P4B4",
+      "board": "UltimateIo",
+      "boardId": 1,
+      "red": 73,
+      "green": 74,
+      "blue": 75,
+      "white": 0
+    },
+    {
+      "name": "P4START",
+      "board": "UltimateIo",
+      "boardId": 1,
+      "red": 76,
+      "green": 77,
+      "blue": 78,
+      "white": 0
+    },
+    {
+      "name": "EXIT",
+      "board": "UltimateIo",
+      "boardId": 1,
+      "red": 79,
+      "green": 80,
+      "blue": 81,
+      "white": 0
+    },
+    {
+      "name": "SELECT",
+      "board": "UltimateIo",
+      "boardId": 1,
+      "red": 82,
+      "green": 83,
+      "blue": 84,
+      "white": 0
+    },
+    {
+      "name": "PAUSE",
+      "board": "UltimateIo",
+      "boardId": 1,
+      "red": 85,
+      "green": 86,
+      "blue": 87,
+      "white": 0
+    },
+    {
+      "name": "CONFIGURE",
+      "board": "UltimateIo",
+      "boardId": 1,
+      "red": 88,
+      "green": 89,
+      "blue": 90,
+      "white": 0
+    }
+  ]
+}

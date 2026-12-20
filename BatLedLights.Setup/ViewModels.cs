@@ -109,6 +109,15 @@ public sealed class WiringRow
 
 public sealed record BoardChoice(BoardKind Kind, int Id, string Name);
 
+/// <summary>A board that was found, with the name the user gave it.</summary>
+public sealed class FoundBoard
+{
+    public BoardKind Kind { get; init; }
+    public int Id { get; init; }
+    public string Plain { get; init; } = "";
+    public string Name { get; set; } = "";
+}
+
 public sealed record SystemChoice(string Key, string Title);
 
 public sealed class GameItem

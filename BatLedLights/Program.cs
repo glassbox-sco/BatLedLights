@@ -79,7 +79,10 @@ internal static class Program
             {
                 // The tray icon needs this thread for its messages, so the lights listen on another one. Whichever
                 // ends first ends the other: Quit in the menu sends "quit", and the lights stopping closes the icon.
-                var status = boards.Count == 0 ? "no LED board found" : string.Join(", ", boards.Select(b => b.Name));
+                Cabinet cabinet;
+                try { cabinet = config.Cabinet; }
+                catch (InvalidDataException) { cabinet = new Cabinet(); }
+                var status = boards.Count == 0 ? "no LED board found" : string.Join(", ", boards.Select(b => cabinet.NameOf(b.Kind, b.Id)));
                 var icon = new Tray(status, log.Path);
                 var lights = new Thread(() =>
                 {

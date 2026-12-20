@@ -115,11 +115,7 @@
                   <TextBlock Style="{StaticResource FieldLabel}" Text="Menu buttons (names, separated by commas)" Margin="0,12,0,4"/>
                   <TextBox x:Name="MenuNames" Text="EXIT, SELECT"/>
                   <TextBlock Style="{StaticResource FieldLabel}" Text="LED board they're wired to" Margin="0,12,0,4"/>
-                  <StackPanel Orientation="Horizontal">
-                    <ComboBox x:Name="NewBoard" Width="200" DisplayMemberPath="Name"/>
-                    <TextBlock Text="number" Margin="10,0,6,0" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}"/>
-                    <ComboBox x:Name="NewBoardId" Width="56"/>
-                  </StackPanel>
+                  <ComboBox x:Name="NewBoard" DisplayMemberPath="Name"/>
                   <Button Content="Make the button list" Style="{StaticResource AccentButton}" Margin="0,14,0,0"
                           HorizontalAlignment="Left" Click="MakeButtons_Click"/>
                   <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,8,0,0"
@@ -133,7 +129,18 @@
                     <Button DockPanel.Dock="Right" Content="Look again" Click="RefreshBoards_Click"/>
                     <TextBlock Style="{StaticResource CardTitle}" Text="LED boards plugged in"/>
                   </DockPanel>
-                  <TextBlock x:Name="BoardsText" TextWrapping="Wrap" Margin="0,6,0,0" Text="Looking..."/>
+                  <TextBlock x:Name="BoardsText" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,6,0,0" Text="Looking..."/>
+                  <ItemsControl x:Name="BoardNames" Margin="0,4,0,0">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <StackPanel Margin="0,8,0,0">
+                          <TextBlock Text="{Binding Plain}" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,4"/>
+                          <TextBox Text="{Binding Name, UpdateSourceTrigger=LostFocus}" Tag="{Binding}" LostFocus="BoardName_LostFocus"
+                                   ToolTip="A name for this board, like Players 1 and 2"/>
+                        </StackPanel>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
                 </StackPanel>
               </Border>
             </StackPanel>
@@ -158,7 +165,7 @@
                 </WrapPanel>
                 <WrapPanel Margin="0,8,0,0">
                   <TextBlock Text="Light one port:" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                  <ComboBox x:Name="FindBoard" Width="200" DisplayMemberPath="Name"/>
+                  <ComboBox x:Name="FindBoard" Width="240" DisplayMemberPath="Name"/>
                   <TextBlock Text="port" Margin="8,0,6,0" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}"/>
                   <TextBox x:Name="FindPort" Width="50" Text="1"/>
                   <Button Content="Light it" Margin="6,0,0,0" Click="LightPort_Click"/>

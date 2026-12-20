@@ -1,0 +1,13 @@
+{
+  "animations": {
+    "frontEnd": "attract",
+    "screenSaver": "attract"
+  },
+  "browse": {
+    "lightGames": true,
+    "delayMs": 150,
+    "showForSeconds": 0
+  },
+  "brightness": 100,
+  "trayIcon": true
+}

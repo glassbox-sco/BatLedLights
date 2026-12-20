@@ -1,0 +1,20 @@
+{
+  "default": {
+    "P1B1": "Yellow",
+    "P1B2": "Green",
+    "P1B4": "Blue",
+    "P1B5": "Red",
+    "P1START": "White",
+    "EXIT": "Red"
+  },
+  "games": {
+    "smw": {
+      "P1B1": "Red",
+      "P1B2": "Yellow",
+      "P1B4": "Green",
+      "P1B5": "Blue",
+      "P1START": "White",
+      "EXIT": "Red"
+    }
+  }
+}

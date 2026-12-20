@@ -1,0 +1,13 @@
+{
+  "default": {
+    "P1START": "White",
+    "P2START": "White",
+    "P3START": "White",
+    "P4START": "White",
+    "P1COIN": "Amber",
+    "P2COIN": "Amber",
+    "EXIT": "Red",
+    "SELECT": "Sky"
+  },
+  "games": {}
+}

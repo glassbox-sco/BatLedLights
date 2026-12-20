@@ -46,6 +46,22 @@ jobs:
           if (Select-String "$env:LOCALAPPDATA/BatLedLights/lights.log" -Pattern "Problem") { throw "the log shows a problem" }
           if (-not (Select-String "$env:LOCALAPPDATA/BatLedLights/lights.log" -Pattern "browsing smw")) { throw "command not handed over" }
 
+      # Opens the setup window on a sample 4-player cabinet and saves a picture of every tab, to check the look.
+      - name: Pictures of the setup window
+        shell: pwsh
+        run: |
+          Copy-Item -Recurse samples/config out/config
+          $p = Start-Process out/BatLedLightsSetup.exe -ArgumentList "--screenshots","$PWD/shots" -PassThru
+          if (-not $p.WaitForExit(90000)) { $p.Kill(); throw "the setup window didn't finish" }
+          Remove-Item -Recurse out/config
+          Get-ChildItem shots
+          if ((Get-ChildItem shots/*.png).Count -lt 7) { throw "some pictures are missing" }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: setup-window-pictures
+          path: shots/*.png
+
       - uses: actions/upload-artifact@v4
         with:
           name: BatLedLights-win-x64

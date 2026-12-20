@@ -23,13 +23,38 @@ public sealed class ButtonWiring
     public IEnumerable<int> UsedPorts => new[] { Red, Green, Blue, White }.Where(p => p > 0);
 }
 
+public sealed class BoardName
+{
+    public BoardKind Board { get; set; } = BoardKind.UltimateIo;
+    public int BoardId { get; set; } = 1;
+    public string Name { get; set; } = "";
+}
+
 /// <summary>
 /// The user's cabinet: every lit button and how it is wired. Kept in cabinet.json. Button names are free text,
 /// but player buttons follow P1B1, P1B2... and P1START, P1COIN, so game colours can be shared between cabinets.
 /// </summary>
 public sealed class Cabinet
 {
+    /// <summary>Names the user gave their boards, so a cabinet with more than one can tell them apart.</summary>
+    public List<BoardName> Boards { get; set; } = new();
+
     public List<ButtonWiring> Buttons { get; set; } = new();
+
+    /// <summary>The user's name for a board, or its kind and number ("I-PAC Ultimate I/O #1").</summary>
+    public string NameOf(BoardKind kind, int id)
+    {
+        var given = Boards.FirstOrDefault(b => b.Board == kind && b.BoardId == id)?.Name?.Trim();
+        var plain = $"{UltimarcProtocol.DisplayName(kind)} #{id}";
+        return string.IsNullOrEmpty(given) ? plain : given;
+    }
+
+    /// <summary>Gives a board a name. Blank takes the name away.</summary>
+    public void SetName(BoardKind kind, int id, string? name)
+    {
+        Boards.RemoveAll(b => b.Board == kind && b.BoardId == id);
+        if (!string.IsNullOrWhiteSpace(name)) Boards.Add(new BoardName { Board = kind, BoardId = id, Name = name.Trim() });
+    }
 
     public ButtonWiring? Find(string name) =>
         Buttons.FirstOrDefault(b => string.Equals(b.Name, name, StringComparison.OrdinalIgnoreCase));
@@ -57,7 +82,7 @@ public sealed class Cabinet
     /// </summary>
     public static (Cabinet Cabinet, List<string> Skipped) Rebuild(Cabinet existing, IEnumerable<string> names, BoardKind board, int boardId)
     {
-        var result = new Cabinet();
+        var result = new Cabinet { Boards = existing.Boards.ToList() };
         var skipped = new List<string>();
         var list = names.Select(n => n.Trim()).Where(n => n.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var kept = list.Select(existing.Find).OfType<ButtonWiring>().ToList();
@@ -114,7 +139,7 @@ public sealed class Cabinet
         }
         foreach (var g in Buttons.SelectMany(b => b.UsedPorts.Select(p => (b.Board, b.BoardId, Port: p, b.Name)))
                      .GroupBy(x => (x.Board, x.BoardId, x.Port)).Where(g => g.Count() > 1))
-            list.Add($"Port {g.Key.Port} on {UltimarcProtocol.DisplayName(g.Key.Board)} #{g.Key.BoardId} is used by {string.Join(" and ", g.Select(x => x.Name))}.");
+            list.Add($"Port {g.Key.Port} on {NameOf(g.Key.Board, g.Key.BoardId)} is used by {string.Join(" and ", g.Select(x => x.Name))}.");
         return list;
     }
 }
