@@ -11,8 +11,7 @@ It drives Ultimarc LED boards directly over USB, with no extra driver or DLL:
 | PacLED64 | 64 |
 | Nano-LED | 60 |
 
-BatLedLights is written from scratch. It uses no code or files from LEDBlinky or any other LED program, and keeps
-its settings in its own simple files.
+Settings are kept in a few simple files, and a setup window makes them for you.
 
 ## How it runs
 
