@@ -468,7 +468,7 @@ public partial class MainWindow : Window
 
         menu.ItemsSource = pic.Menu.Select(n => Vm(n, 42)).ToList();
         strip.Visibility = pic.Menu.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        balls.ItemsSource = pic.Balls.Select(n => Vm(n, 64)).ToList();
+        balls.ItemsSource = pic.Balls.Select(n => Vm(n, 52)).ToList();
         ballStrip.Visibility = pic.Balls.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         players.Tag = pic.Players.Count <= 1 ? 1 : 2;
         players.ItemsSource = pic.Players.Select(p => new PlayerVm

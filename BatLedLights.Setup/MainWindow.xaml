@@ -88,7 +88,7 @@
       <TabItem Header="Cabinet">
         <Grid Margin="0,12,0,0">
           <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="380"/>
+            <ColumnDefinition Width="460"/>
             <ColumnDefinition Width="*"/>
           </Grid.ColumnDefinitions>
 
@@ -109,9 +109,9 @@
                     <ItemsControl.ItemTemplate>
                       <DataTemplate>
                         <StackPanel Orientation="Horizontal" Margin="0,4">
-                          <TextBlock Text="{Binding Title}" Width="70" VerticalAlignment="Center"/>
+                          <TextBlock Text="{Binding Title}" Width="64" VerticalAlignment="Center"/>
                           <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding Buttons}" Width="58"/>
-                          <TextBlock Text="buttons" Margin="6,0,14,0" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}"/>
+                          <TextBlock Text="buttons" Margin="6,0,12,0" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}"/>
                           <CheckBox Content="Start" IsChecked="{Binding Start}" Margin="0,0,12,0" VerticalAlignment="Center"/>
                           <CheckBox Content="Coin" IsChecked="{Binding Coin}" Margin="0,0,12,0" VerticalAlignment="Center"/>
                           <CheckBox Content="Joystick" IsChecked="{Binding Joystick}" VerticalAlignment="Center"
@@ -273,20 +273,26 @@
               </StackPanel>
               <ScrollViewer VerticalScrollBarVisibility="Auto">
                 <StackPanel>
-                  <Border x:Name="GamesMenuStrip" Background="{StaticResource PanelBrush}" CornerRadius="10" Padding="10,6"
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*"/>
+                      <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <Border x:Name="GamesMenuStrip" Grid.Column="0" Background="{StaticResource PanelBrush}" CornerRadius="10" Padding="10,6"
                           Margin="0,0,0,12" BorderBrush="{StaticResource LineBrush}" BorderThickness="1">
                     <StackPanel>
                       <TextBlock Text="MENU BUTTONS" HorizontalAlignment="Center" FontWeight="Bold" Foreground="{StaticResource MutedBrush}"/>
                       <ItemsControl x:Name="GamesMenu" ItemTemplate="{StaticResource CabTemplate}" ItemsPanel="{StaticResource Wrap}"/>
                     </StackPanel>
                   </Border>
-                  <Border x:Name="GamesBallStrip" Background="{StaticResource PanelBrush}" CornerRadius="10" Padding="10,6"
-                          Margin="0,0,0,12" BorderBrush="{StaticResource LineBrush}" BorderThickness="1">
+                    <Border x:Name="GamesBallStrip" Grid.Column="1" Background="{StaticResource PanelBrush}" CornerRadius="10" Padding="10,6"
+                          Margin="12,0,0,12" BorderBrush="{StaticResource LineBrush}" BorderThickness="1">
                     <StackPanel>
                       <TextBlock Text="TRACKBALL" HorizontalAlignment="Center" FontWeight="Bold" Foreground="{StaticResource MutedBrush}"/>
                       <ItemsControl x:Name="GamesBalls" ItemTemplate="{StaticResource CabTemplate}" ItemsPanel="{StaticResource Wrap}"/>
                     </StackPanel>
                   </Border>
+                  </Grid>
                   <ItemsControl x:Name="GamesPlayers" Tag="2" ItemTemplate="{StaticResource PlayerTemplate}" ItemsPanel="{StaticResource PlayersGrid}"/>
                   <TextBlock x:Name="GamesEmpty" Style="{StaticResource Muted}" TextWrapping="Wrap" Visibility="Collapsed"
                              Text="Your cabinet has no buttons yet. Set them up on the Cabinet tab first."/>
@@ -361,17 +367,23 @@
               </StackPanel>
               <ScrollViewer VerticalScrollBarVisibility="Auto">
                 <StackPanel>
-                  <Border x:Name="AnimMenuStrip" Background="{StaticResource PanelBrush}" CornerRadius="10" Padding="10,6"
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*"/>
+                      <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <Border x:Name="AnimMenuStrip" Grid.Column="0" Background="{StaticResource PanelBrush}" CornerRadius="10" Padding="10,6"
                           Margin="0,0,0,12" BorderBrush="{StaticResource LineBrush}" BorderThickness="1">
                     <ItemsControl x:Name="AnimMenu" ItemTemplate="{StaticResource CabTemplate}" ItemsPanel="{StaticResource Wrap}"/>
                   </Border>
-                  <Border x:Name="AnimBallStrip" Background="{StaticResource PanelBrush}" CornerRadius="10" Padding="10,6"
-                          Margin="0,0,0,12" BorderBrush="{StaticResource LineBrush}" BorderThickness="1">
+                    <Border x:Name="AnimBallStrip" Grid.Column="1" Background="{StaticResource PanelBrush}" CornerRadius="10" Padding="10,6"
+                          Margin="12,0,0,12" BorderBrush="{StaticResource LineBrush}" BorderThickness="1">
                     <StackPanel>
                       <TextBlock Text="TRACKBALL" HorizontalAlignment="Center" FontWeight="Bold" Foreground="{StaticResource MutedBrush}"/>
                       <ItemsControl x:Name="AnimBalls" ItemTemplate="{StaticResource CabTemplate}" ItemsPanel="{StaticResource Wrap}"/>
                     </StackPanel>
                   </Border>
+                  </Grid>
                   <ItemsControl x:Name="AnimPlayers" Tag="2" ItemTemplate="{StaticResource PlayerTemplate}" ItemsPanel="{StaticResource PlayersGrid}"/>
                 </StackPanel>
               </ScrollViewer>
