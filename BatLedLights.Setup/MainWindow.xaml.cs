@@ -77,7 +77,7 @@ public partial class MainWindow : Window
             FooterText.Text = "Couldn't reach BatLedLights.exe. Keep it in the same folder as this window.";
     }
 
-    T? Safe<T>(Func<T> read, string what) where T : class
+    T? Safe<T>(Func<T?> read, string what) where T : class
     {
         try { return read(); }
         catch (InvalidDataException ex) { Problem($"{what} couldn't be read, so it was left alone.\n\n{ex.Message}"); return null; }
@@ -835,8 +835,6 @@ public partial class MainWindow : Window
 
     // ================================================================== colours
 
-    bool _fillingColour;
-
     void LoadColours(string? select = null)
     {
         var user = Safe(() => _config.UserColours, "colours.json") ?? new Dictionary<string, string>();
@@ -852,12 +850,10 @@ public partial class MainWindow : Window
     void ColourList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (ColourList.SelectedItem is not ColourItem item) return;
-        _fillingColour = true;
         ColourName.Text = item.Name;
         RSlider.Value = item.Value.R;
         GSlider.Value = item.Value.G;
         BSlider.Value = item.Value.B;
-        _fillingColour = false;
         ShowColour();
         DeleteColourButton.IsEnabled = item.IsUser;
     }
