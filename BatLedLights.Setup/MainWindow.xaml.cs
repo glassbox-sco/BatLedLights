@@ -369,7 +369,7 @@ public partial class MainWindow : Window
         SystemsBox.ItemsSource = list;
         SystemsBox.SelectedItem = list.FirstOrDefault(s => s.Key.Equals(keep ?? "", StringComparison.OrdinalIgnoreCase)) ?? (list.Count > 1 ? list[1] : list[0]);
         GamesNote.Text = _setup.RetroBatFolder.Length == 0
-            ? "RetroBat wasn't found, so only systems you've already coloured are listed. Choose its folder on the About tab."
+            ? "RetroBat wasn't found, so only systems you've already coloured are listed. Choose its folder on the Settings tab."
             : "";
     }
 

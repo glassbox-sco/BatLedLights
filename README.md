@@ -26,6 +26,7 @@ Open **BatLedLightsSetup.exe** (or double-click BatLedLights.exe, which opens it
 - **When things happen**: choose what plays when RetroBat opens, in the menus, when a game starts and so on, and
   how browsing behaves.
 - **Colours**: add your own named colours.
+- **Settings**: where RetroBat is, where the settings and log are kept, and update checks.
 
 Everything saves as you go, and the lights pick up changes straight away.
 
