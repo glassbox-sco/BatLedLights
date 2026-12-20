@@ -202,15 +202,15 @@
                         CellEditEnding="WiringGrid_CellEditEnding" BeginningEdit="WiringGrid_BeginningEdit"
                         PreparingCellForEdit="WiringGrid_PreparingCellForEdit">
                 <DataGrid.Columns>
-                  <DataGridTextColumn Header="Button" Binding="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Width="*" MinWidth="110" EditingElementStyle="{StaticResource CellEdit}"/>
+                  <DataGridTextColumn Header="Button" Binding="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Width="*" MinWidth="90" EditingElementStyle="{StaticResource CellEdit}"/>
                   <DataGridComboBoxColumn x:Name="BoardColumn" Header="Board" SelectedValueBinding="{Binding BoardKey}"
-                                          SelectedValuePath="Key" DisplayMemberPath="Name" Width="170"
+                                          SelectedValuePath="Key" DisplayMemberPath="Name" Width="130"
                                           EditingElementStyle="{StaticResource GridCombo}"/>
-                  <DataGridComboBoxColumn x:Name="RedColumn" Header="Red" SelectedItemBinding="{Binding Red}" Width="70" EditingElementStyle="{StaticResource GridCombo}"/>
-                  <DataGridComboBoxColumn x:Name="GreenColumn" Header="Green" SelectedItemBinding="{Binding Green}" Width="70" EditingElementStyle="{StaticResource GridCombo}"/>
-                  <DataGridComboBoxColumn x:Name="BlueColumn" Header="Blue" SelectedItemBinding="{Binding Blue}" Width="70" EditingElementStyle="{StaticResource GridCombo}"/>
-                  <DataGridComboBoxColumn x:Name="WhiteColumn" Header="White" SelectedItemBinding="{Binding White}" Width="70" EditingElementStyle="{StaticResource GridCombo}"/>
-                  <DataGridTemplateColumn Header="" Width="90" IsReadOnly="True">
+                  <DataGridComboBoxColumn x:Name="RedColumn" Header="Red" SelectedItemBinding="{Binding Red}" Width="58" EditingElementStyle="{StaticResource GridCombo}"/>
+                  <DataGridComboBoxColumn x:Name="GreenColumn" Header="Green" SelectedItemBinding="{Binding Green}" Width="62" EditingElementStyle="{StaticResource GridCombo}"/>
+                  <DataGridComboBoxColumn x:Name="BlueColumn" Header="Blue" SelectedItemBinding="{Binding Blue}" Width="58" EditingElementStyle="{StaticResource GridCombo}"/>
+                  <DataGridComboBoxColumn x:Name="WhiteColumn" Header="White" SelectedItemBinding="{Binding White}" Width="62" EditingElementStyle="{StaticResource GridCombo}"/>
+                  <DataGridTemplateColumn Header="" Width="76" IsReadOnly="True">
                     <DataGridTemplateColumn.CellTemplate>
                       <DataTemplate>
                         <TextBlock Text="{Binding Status}" Foreground="{StaticResource AccentBrush}" FontWeight="SemiBold"
