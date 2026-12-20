@@ -67,7 +67,30 @@ internal static class Program
         try
         {
             using var engine = new Engine(new Panel(boards), config, log.Write);
-            Host.Serve(engine, args, CancellationToken.None, log: log.Write);
+            bool tray;
+            try { tray = config.Settings.TrayIcon; }
+            catch (InvalidDataException) { tray = true; }
+
+            if (!tray)
+            {
+                Host.Serve(engine, args, CancellationToken.None, log: log.Write);
+            }
+            else
+            {
+                // The tray icon needs this thread for its messages, so the lights listen on another one. Whichever
+                // ends first ends the other: Quit in the menu sends "quit", and the lights stopping closes the icon.
+                var status = boards.Count == 0 ? "no LED board found" : string.Join(", ", boards.Select(b => b.Name));
+                var icon = new Tray(status, log.Path);
+                var lights = new Thread(() =>
+                {
+                    try { Host.Serve(engine, args, CancellationToken.None, log: log.Write); }
+                    catch (Exception ex) { log.Write("Problem: " + ex.Message); }
+                    finally { icon.CloseFromAnyThread(); }
+                }) { IsBackground = true, Name = "Lights" };
+                lights.Start();
+                System.Windows.Forms.Application.Run(icon);
+                lights.Join(TimeSpan.FromSeconds(3));
+            }
         }
         finally
         {

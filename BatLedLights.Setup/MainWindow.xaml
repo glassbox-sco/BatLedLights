@@ -176,13 +176,17 @@
                         AlternatingRowBackground="{StaticResource PanelAltBrush}"
                         CellEditEnding="WiringGrid_CellEditEnding">
                 <DataGrid.Columns>
-                  <DataGridTextColumn Header="Button" Binding="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Width="*"/>
-                  <DataGridComboBoxColumn x:Name="BoardColumn" Header="Board" SelectedItemBinding="{Binding Board}" Width="150"/>
-                  <DataGridTextColumn Header="No." Binding="{Binding BoardId}" Width="50"/>
-                  <DataGridTextColumn Header="Red" Binding="{Binding Red}" Width="60"/>
-                  <DataGridTextColumn Header="Green" Binding="{Binding Green}" Width="60"/>
-                  <DataGridTextColumn Header="Blue" Binding="{Binding Blue}" Width="60"/>
-                  <DataGridTextColumn Header="White" Binding="{Binding White}" Width="60"/>
+                  <DataGridTextColumn Header="Button" Binding="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Width="*" EditingElementStyle="{StaticResource CellEdit}"/>
+                  <DataGridComboBoxColumn x:Name="BoardColumn" Header="Board" SelectedItemBinding="{Binding Board}" Width="150">
+                    <DataGridComboBoxColumn.EditingElementStyle>
+                      <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}"/>
+                    </DataGridComboBoxColumn.EditingElementStyle>
+                  </DataGridComboBoxColumn>
+                  <DataGridTextColumn Header="No." Binding="{Binding BoardId}" Width="50" EditingElementStyle="{StaticResource CellEdit}"/>
+                  <DataGridTextColumn Header="Red" Binding="{Binding Red}" Width="60" EditingElementStyle="{StaticResource CellEdit}"/>
+                  <DataGridTextColumn Header="Green" Binding="{Binding Green}" Width="60" EditingElementStyle="{StaticResource CellEdit}"/>
+                  <DataGridTextColumn Header="Blue" Binding="{Binding Blue}" Width="60" EditingElementStyle="{StaticResource CellEdit}"/>
+                  <DataGridTextColumn Header="White" Binding="{Binding White}" Width="60" EditingElementStyle="{StaticResource CellEdit}"/>
                 </DataGrid.Columns>
               </DataGrid>
             </DockPanel>
@@ -464,6 +468,10 @@
 
             <Border Style="{StaticResource Card}" Margin="0,12,0,0">
               <StackPanel>
+                <TextBlock Style="{StaticResource CardTitle}" Text="Tray icon"/>
+                <CheckBox x:Name="TrayBox" Content="Show an icon by the clock while the lights are running" Margin="0,4,0,0" Click="TrayBox_Click"/>
+                <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,12"
+                           Text="Its menu opens this window, turns the lights off or stops them. A change shows the next time the lights start."/>
                 <TextBlock Style="{StaticResource CardTitle}" Text="Updates"/>
                 <CheckBox x:Name="AutoUpdateBox" Content="Check for updates when this window opens" Margin="0,4,0,0" Click="AutoUpdateBox_Click"/>
               </StackPanel>

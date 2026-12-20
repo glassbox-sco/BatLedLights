@@ -206,6 +206,14 @@
       </Setter>
     </Style>
 
+    <!-- Tooltips, dark like everything else -->
+    <Style TargetType="ToolTip">
+      <Setter Property="Background" Value="{StaticResource Panel2Brush}"/>
+      <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource LineBrush}"/>
+      <Setter Property="Padding" Value="8,5"/>
+    </Style>
+
     <!-- Data grid -->
     <Style TargetType="DataGridColumnHeader">
       <Setter Property="Background" Value="{StaticResource Panel2Brush}"/>

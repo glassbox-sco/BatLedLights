@@ -807,6 +807,7 @@ public partial class MainWindow : Window
         DelaySlider.Value = settings.Browse.DelayMs;
         ShowForSlider.Value = settings.Browse.ShowForSeconds;
         BrightnessSlider.Value = settings.Brightness;
+        TrayBox.IsChecked = settings.TrayIcon;
         ShowWhenValues();
         _fillingWhen = false;
     }
@@ -993,6 +994,15 @@ public partial class MainWindow : Window
     }
 
     void UpdateButton_Click(object sender, RoutedEventArgs e) => Open(UpdateButton.Tag as string ?? AppInfo.ReleasesUrl);
+
+    void TrayBox_Click(object sender, RoutedEventArgs e)
+    {
+        var s = Safe(() => _config.Settings, "settings.json");
+        if (s == null) return;
+        s.TrayIcon = TrayBox.IsChecked == true;
+        _config.Write(_config.SettingsFile, s);
+        Saved("the tray icon setting");
+    }
 
     void AutoUpdateBox_Click(object sender, RoutedEventArgs e)
     {

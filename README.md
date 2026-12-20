@@ -32,8 +32,9 @@ Everything saves as you go, and the lights pick up changes straight away.
 
 ## How it runs
 
-`BatLedLights.exe` has no window. The first call starts it in the background, where it keeps the boards open;
-every later call passes its command to that copy and exits straight away, so lights change as fast as you scroll.
+`BatLedLights.exe` has no window, just an icon by the clock while it runs (right-click it to open the setup window,
+turn the lights off or quit). The first call starts it in the background, where it keeps the boards open; every
+later call passes its command to that copy and exits straight away, so lights change as fast as you scroll.
 
 | Command | What it does |
 |---|---|

@@ -213,6 +213,7 @@ public static class Program
         var c = new ConfigFolder(TempConfig());
         Check(c.Cabinet.Buttons.Count == 3 && c.Cabinet.Buttons[2].White == 7, "cabinet.json read, comments and trailing commas allowed");
         Check(c.Settings.Browse.DelayMs == 300 && c.Settings.Brightness == 100, "settings.json read; missing values keep their defaults");
+        Check(c.Settings.TrayIcon, "the tray icon is on unless turned off");
 
         var own = c.GameColours("snes", "SMW");
         Check(own.Count == 2 && own["P1B1"] == new Rgb(0xE0, 0, 0) && !own.ContainsKey("P1B2"), "a game's own colours, with the user's colour names");

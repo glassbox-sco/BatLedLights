@@ -43,6 +43,7 @@ jobs:
           Start-Sleep -Seconds 1
           Get-Content "$env:LOCALAPPDATA/BatLedLights/lights.log"
           if (Get-Process BatLedLights -ErrorAction SilentlyContinue) { throw "still running after quit" }
+          if (Select-String "$env:LOCALAPPDATA/BatLedLights/lights.log" -Pattern "Problem") { throw "the log shows a problem" }
           if (-not (Select-String "$env:LOCALAPPDATA/BatLedLights/lights.log" -Pattern "browsing smw")) { throw "command not handed over" }
 
       - uses: actions/upload-artifact@v4

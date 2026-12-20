@@ -76,6 +76,8 @@ public sealed class LightsSettings
     public BrowseSettings Browse { get; set; } = new();
     /// <summary>The whole panel's brightness, as a percentage.</summary>
     public int Brightness { get; set; } = 100;
+    /// <summary>Show an icon in the notification area while the lights are running.</summary>
+    public bool TrayIcon { get; set; } = true;
 }
 
 public sealed class EventAnimations
