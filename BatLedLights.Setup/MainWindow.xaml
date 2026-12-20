@@ -335,7 +335,11 @@
             <DockPanel>
               <StackPanel DockPanel.Dock="Top">
                 <TextBlock Style="{StaticResource CardTitle}" Text="Frames"/>
-                <CheckBox x:Name="AnimLoop" Content="Loop" Margin="0,0,0,8" Click="AnimLoop_Click"/>
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                  <CheckBox x:Name="AnimLoop" Content="Loop" Margin="0,0,16,0" Click="AnimLoop_Click"/>
+                  <CheckBox x:Name="AnimSmooth" Content="Smooth" Click="AnimSmooth_Click"
+                            ToolTip="Fade gently from each frame to the next instead of jumping"/>
+                </StackPanel>
               </StackPanel>
               <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
                 <WrapPanel>
@@ -435,11 +439,33 @@
 
             <Border Style="{StaticResource Card}" Margin="0,12,0,0">
               <StackPanel>
-                <TextBlock Style="{StaticResource CardTitle}" Text="Brightness"/>
-                <DockPanel>
+                <TextBlock Style="{StaticResource CardTitle}" Text="Brightness and colour balance"/>
+                <DockPanel Margin="0,6,0,8">
                   <TextBlock x:Name="BrightnessValue" DockPanel.Dock="Right" Width="60" TextAlignment="Right"/>
+                  <TextBlock Text="Brightness" Width="110" VerticalAlignment="Center"/>
                   <Slider x:Name="BrightnessSlider" Minimum="10" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True" ValueChanged="Browse_Changed"/>
                 </DockPanel>
+                <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,8"
+                           Text="If colours look too red (or green, or blue), turn that one down until white looks white."/>
+                <DockPanel Margin="0,0,0,6">
+                  <TextBlock x:Name="RedBalanceValue" DockPanel.Dock="Right" Width="60" TextAlignment="Right"/>
+                  <TextBlock Text="Red" Width="110" VerticalAlignment="Center"/>
+                  <Slider x:Name="RedBalance" Minimum="20" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True" ValueChanged="Browse_Changed"/>
+                </DockPanel>
+                <DockPanel Margin="0,0,0,6">
+                  <TextBlock x:Name="GreenBalanceValue" DockPanel.Dock="Right" Width="60" TextAlignment="Right"/>
+                  <TextBlock Text="Green" Width="110" VerticalAlignment="Center"/>
+                  <Slider x:Name="GreenBalance" Minimum="20" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True" ValueChanged="Browse_Changed"/>
+                </DockPanel>
+                <DockPanel Margin="0,0,0,6">
+                  <TextBlock x:Name="BlueBalanceValue" DockPanel.Dock="Right" Width="60" TextAlignment="Right"/>
+                  <TextBlock Text="Blue" Width="110" VerticalAlignment="Center"/>
+                  <Slider x:Name="BlueBalance" Minimum="20" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True" ValueChanged="Browse_Changed"/>
+                </DockPanel>
+                <WrapPanel Margin="0,6,0,0">
+                  <Button Content="Show white on every button" Click="ShowWhite_Click" Margin="0,0,8,0"/>
+                  <Button Content="Reset" Click="ResetBalance_Click"/>
+                </WrapPanel>
               </StackPanel>
             </Border>
           </StackPanel>

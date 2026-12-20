@@ -20,6 +20,21 @@ public readonly record struct Rgb(byte R, byte G, byte B)
         return new((byte)(R * p / 100), (byte)(G * p / 100), (byte)(B * p / 100));
     }
 
+    /// <summary>Part way from this colour to another: 0 is this one, 1 the other.</summary>
+    public Rgb Blend(Rgb to, double t)
+    {
+        t = Math.Clamp(t, 0, 1);
+        byte Mix(byte a, byte b) => (byte)Math.Round(a + (b - a) * t);
+        return new(Mix(R, to.R), Mix(G, to.G), Mix(B, to.B));
+    }
+
+    /// <summary>Each of red, green and blue at its own percentage, to even out LEDs where one colour looks stronger.</summary>
+    public Rgb Balanced(int red, int green, int blue)
+    {
+        static byte P(byte v, int pct) => (byte)Math.Round(v * Math.Clamp(pct, 0, 100) / 100.0);
+        return new(P(R, red), P(G, green), P(B, blue));
+    }
+
     public override string ToString() => $"#{R:X2}{G:X2}{B:X2}";
 }
 

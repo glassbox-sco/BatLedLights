@@ -217,7 +217,7 @@ public sealed class Engine : IDisposable
     }
 
     void Show(IReadOnlyDictionary<string, Rgb> colours) =>
-        _panel.Show(_config.Cabinet, colours, _config.Settings.Brightness);
+        _panel.Show(_config.Cabinet, colours, _config.Settings.Brightness, _config.Settings.Balance);
 
     /// <summary>Plays an animation through once, whether or not it is set to loop.</summary>
     async Task Once(string name, CancellationToken ct)
@@ -234,26 +234,50 @@ public sealed class Engine : IDisposable
 
     bool _warnedSlow;
 
+    /// <summary>How often a smooth animation updates the lights while fading between frames.</summary>
+    public const int SmoothStepMs = 25;
+
     async Task Frames(Animation anim, CancellationToken ct)
     {
         var cabinet = _config.Cabinet;
         var palette = _config.Palette;
-        int brightness = _config.Settings.Brightness;
+        var settings = _config.Settings;
+        var frames = anim.Frames.Select(f => (Ms: Math.Max(f.Ms, 10), Colours: f.Resolve(cabinet, palette))).ToList();
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        foreach (var f in anim.Frames)
+        var due = TimeSpan.Zero;
+
+        for (int i = 0; i < frames.Count; i++)
         {
-            ct.ThrowIfCancellationRequested();
-            var started = clock.Elapsed;
-            _panel.Show(cabinet, f.Resolve(cabinet, palette), brightness);
-            var took = clock.Elapsed - started;
-            if (!_warnedSlow && took.TotalMilliseconds > Math.Max(f.Ms, 10))
+            var (ms, from) = frames[i];
+            var to = i + 1 < frames.Count ? frames[i + 1].Colours : anim.Loop ? frames[0].Colours : from;
+            int steps = anim.Smooth ? Math.Max(1, ms / SmoothStepMs) : 1;
+            for (int k = 0; k < steps; k++)
             {
-                _warnedSlow = true;
-                _log($"  a frame took {took.TotalMilliseconds:0} ms to send, longer than its {f.Ms} ms: the board is slow to update");
+                ct.ThrowIfCancellationRequested();
+                var shown = steps == 1 ? from : Blend(from, to, (double)k / steps);
+                var started = clock.Elapsed;
+                _panel.Show(cabinet, shown, settings.Brightness, settings.Balance);
+                var took = clock.Elapsed - started;
+                if (!_warnedSlow && took.TotalMilliseconds > (double)ms / steps + 5)
+                {
+                    _warnedSlow = true;
+                    _log($"  an update took {took.TotalMilliseconds:0} ms to send, longer than it should last: the board is slow to update");
+                }
+                // Keep to the animation's own clock, so time spent sending doesn't slow it down.
+                due += TimeSpan.FromMilliseconds((double)ms / steps);
+                var wait = due - clock.Elapsed;
+                if (wait > TimeSpan.Zero) await Task.Delay(wait, ct);
             }
-            var wait = TimeSpan.FromMilliseconds(Math.Max(f.Ms, 10)) - took;
-            if (wait > TimeSpan.Zero) await Task.Delay(wait, ct);
         }
+    }
+
+    /// <summary>Every button part way between two frames.</summary>
+    public static Dictionary<string, Rgb> Blend(IReadOnlyDictionary<string, Rgb> from, IReadOnlyDictionary<string, Rgb> to, double t)
+    {
+        var result = new Dictionary<string, Rgb>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (name, a) in from) result[name] = a.Blend(to.TryGetValue(name, out var b) ? b : Rgb.Off, t);
+        foreach (var (name, b) in to) if (!result.ContainsKey(name)) result[name] = Rgb.Off.Blend(b, t);
+        return result;
     }
 
     void Start(string state, Func<CancellationToken, Task> work)

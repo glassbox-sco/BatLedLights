@@ -298,6 +298,23 @@ public static class Program
         engine.Running.Wait(1000);
         Check(sim.Levels[39] == 255 && sim.Levels.Count(v => v > 0) == 1, "port lights that one port and nothing else");
 
+        File.WriteAllText(Path.Combine(c.Path, "animations", "fade.json"),
+            @"{ ""loop"": false, ""smooth"": true, ""frames"": [ { ""ms"": 200, ""all"": ""#000000"" }, { ""ms"": 30, ""all"": ""#C80000"" } ] }");
+        int beforeFade = sim.Updates;
+        var seen = new List<byte>();
+        engine.Handle(Commands.Parse(new[] { "animation", "fade" }));
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        while (!engine.Running.IsCompleted && watch.ElapsedMilliseconds < 2000) { seen.Add(sim.Levels[0]); Thread.Sleep(5); }
+        Check(sim.Updates - beforeFade >= 6, $"a smooth animation sends in-between steps ({sim.Updates - beforeFade} updates)");
+        Check(seen.Distinct().Count(v => v > 0 && v < 200) >= 3 && sim.Levels[0] == 200, "climbing through in-between levels to the last frame");
+        Check(watch.ElapsedMilliseconds >= 200 && watch.ElapsedMilliseconds < 600, $"in about the time it should take ({watch.ElapsedMilliseconds} ms)");
+
+        File.WriteAllText(Path.Combine(c.Path, "settings.json"), @"{ ""balance"": { ""red"": 50, ""green"": 100, ""blue"": 100 } }");
+        File.SetLastWriteTimeUtc(Path.Combine(c.Path, "settings.json"), DateTime.UtcNow.AddSeconds(10));
+        engine.Handle(Commands.Parse(new[] { "set", "P1B1=#C8C8C8" }));
+        engine.Running.Wait(1000);
+        Check(sim.Levels[0] == 100 && sim.Levels[1] == 200, "colour balance turns red down on the cabinet");
+
         Check(!engine.Handle(Commands.Parse(new[] { "quit" })), "quit says stop");
         engine.Running.Wait(1000);
         Check(sim.Levels.All(v => v == 0), "and turns everything off");
@@ -528,7 +545,17 @@ public static class Program
         }
 
         var rainbow = AnimationPresets.Make("Rainbow", cab, red);
-        Check(rainbow.Frames.Select(f => f.All).Distinct().Count() > 20, "rainbow goes through many colours");
+        Check(rainbow.Smooth && rainbow.Frames.Select(f => f.All).Distinct().Count() == 12, "rainbow fades smoothly through twelve colours");
+        var random = AnimationPresets.Make("Random colours", cab, red);
+        var r0 = random.Frames[0].Resolve(cab, palette);
+        var r1 = random.Frames[1].Resolve(cab, palette);
+        Check(random.Smooth && r0.Values.Distinct().Count() >= 8, "random colours: buttons get many different colours at once");
+        Check(r0.All(kv => r1[kv.Key] != kv.Value), "and every button changes colour each step");
+        int reddish = r0.Values.Count(c => c.R > 200 && c.G < 120 && c.B < 120);
+        Check(reddish <= r0.Count / 3, $"and they aren't mostly red ({reddish} of {r0.Count})");
+        var confetti = AnimationPresets.Make("Confetti", cab, red);
+        Check(confetti.Smooth && confetti.Frames.All(f => f.Buttons.Count > 0 && f.Buttons.Count < cab.Buttons.Count), "confetti lights some buttons each step");
+        Check(!AnimationPresets.Make("Chase", cab, red).Smooth && !AnimationPresets.Make("Police", cab, red).Smooth, "crisp effects stay crisp");
         var wave = AnimationPresets.Make("Rainbow wave", cab, red).Frames[0].Resolve(cab, palette);
         Check(wave.Values.Distinct().Count() > 10, "rainbow wave gives buttons different colours at once");
         var chase = AnimationPresets.Make("Chase", cab, red);
@@ -536,7 +563,9 @@ public static class Program
         var start = AnimationPresets.Make("Press Start", cab, red).Frames[0];
         Check(start.Buttons.Keys.All(k => k.EndsWith("START") || k.EndsWith("COIN")) && start.Buttons["P1START"] == "#FFFFFF", "press start lights only start and coin");
         var breathe = AnimationPresets.Make("Breathing", cab, new Rgb(0, 0, 200)).Frames.Select(f => palette.Parse(f.All)!.Value.B).ToList();
-        Check(breathe.Max() == 200 && breathe.Min() < 30, "breathing fades between dim and full");
+        Check(breathe.Max() == 200 && breathe.Min() < 30 && AnimationPresets.Make("Breathing", cab, red).Smooth, "breathing fades smoothly between dim and full");
+        Check(new Rgb(0, 0, 0).Blend(new Rgb(200, 100, 50), 0.5) == new Rgb(100, 50, 25) && new Rgb(10, 10, 10).Blend(new Rgb(0, 0, 0), 2) == Rgb.Off, "blending between colours");
+        Check(new Rgb(200, 200, 200).Balanced(70, 100, 50) == new Rgb(140, 200, 100), "colour balance");
         Check(AnimationPresets.Hue(0) == new Rgb(255, 0, 0) && AnimationPresets.Hue(1.0 / 3) == new Rgb(0, 255, 0) && AnimationPresets.Hue(-1.0 / 3) == new Rgb(0, 0, 255), "colour wheel");
         Check(AnimationPresets.Make("Rainbow", new Cabinet(), red).Frames.Count > 0, "works with no buttons yet");
         try { AnimationPresets.Make("Nope", cab, red); Check(false, "unknown preset refused"); }

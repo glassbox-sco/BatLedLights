@@ -22,8 +22,8 @@ Open **BatLedLightsSetup.exe** (or double-click BatLedLights.exe, which opens it
   buttons you have, then let the wiring wizard go through the board port by port to find which is which.
 - **Games**: pick a system and a game, then paint its buttons. Each system has a default for games without
   colours of their own.
-- **Animations**: start from a ready-made effect (Rainbow, Rainbow wave, Wave, Breathing, Chase, Scanner, Sparkle,
-  Fire, Police, Press Start, Colour flash) built for your buttons, or make your own frame by frame, and play them
+- **Animations**: start from a ready-made effect (Random colours, Confetti, Rainbow, Rainbow wave, Wave, Breathing,
+  Chase, Scanner, Sparkle, Fire, Police, Press Start, Colour flash) built for your buttons, or make your own frame by frame, and play them
   in the window or on the cabinet.
 - **When things happen**: choose what plays when RetroBat opens, in the menus, when a game starts and so on, and
   how browsing behaves.
@@ -87,7 +87,8 @@ system's `default`; a system with no file uses `systems/_all.json`. Buttons not 
 Colours are names (Red, Orange, Sky...), `#RRGGBB`, or `r,g,b` from 0 to 255. Add your own names in
 **colours.json**: `{ "Ryu Red": "#E00000" }`.
 
-**animations/&lt;name&gt;.json**: frames shown in turn. `all` sets every button, `buttons` sets single ones.
+**animations/&lt;name&gt;.json**: frames shown in turn. `all` sets every button, `buttons` sets single ones, and
+`"smooth": true` fades from each frame to the next instead of jumping.
 
 ```json
 {
@@ -106,7 +107,8 @@ Colours are names (Red, Orange, Sky...), `#RRGGBB`, or `r,g,b` from 0 to 255. Ad
   "animations": { "frontEndStart": "", "frontEnd": "", "gameSelected": "", "screenSaver": "",
                   "frontEndQuit": "", "gameStart": "", "gamePlaying": "" },
   "browse": { "lightGames": true, "delayMs": 150, "showForSeconds": 0 },
-  "brightness": 100
+  "brightness": 100,
+  "balance": { "red": 100, "green": 100, "blue": 100 }
 }
 ```
 

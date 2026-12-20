@@ -229,7 +229,7 @@ public sealed class Panel
     /// Lights buttons by name; every button not named, and every port no button uses, goes off. Names not in the
     /// wiring are ignored. Brightness is a percentage for the whole panel.
     /// </summary>
-    public void Show(Cabinet cabinet, IReadOnlyDictionary<string, Rgb> given, int brightness = 100)
+    public void Show(Cabinet cabinet, IReadOnlyDictionary<string, Rgb> given, int brightness = 100, ColourBalance? balance = null)
     {
         var colours = new Dictionary<string, Rgb>(StringComparer.OrdinalIgnoreCase);
         foreach (var (k, v) in given) colours[k.Trim()] = v;
@@ -240,6 +240,7 @@ public sealed class Panel
             var board = _boards.FirstOrDefault(b => b.Kind == button.Board && b.Id == button.BoardId);
             if (board == null) continue;
             c = c.Dimmed(brightness);
+            if (balance != null) c = c.Balanced(balance.Red, balance.Green, balance.Blue);
             var l = levels[board];
             void Set(int port, byte v) { if (port >= 1 && port <= l.Length) l[port - 1] = v; }
             Set(button.Red, c.R);

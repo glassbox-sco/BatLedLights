@@ -665,7 +665,6 @@ public partial class MainWindow : Window
     string _animName = "";
     bool _fillingFrame;
     DispatcherTimer? _playTimer;
-    int _playFrame;
 
     AnimationFrame? Frame => _anim != null && FrameList.SelectedIndex >= 0 && FrameList.SelectedIndex < _anim.Frames.Count
         ? _anim.Frames[FrameList.SelectedIndex] : null;
@@ -687,6 +686,7 @@ public partial class MainWindow : Window
         _anim = Safe(() => _config.Animation(name), name + ".json") ?? new Animation();
         AnimTitle.Text = name;
         AnimLoop.IsChecked = _anim.Loop;
+        AnimSmooth.IsChecked = _anim.Smooth;
         FillFrames(0);
     }
 
@@ -752,6 +752,13 @@ public partial class MainWindow : Window
     {
         if (_anim == null) return;
         _anim.Loop = AnimLoop.IsChecked == true;
+        SaveAnim();
+    }
+
+    void AnimSmooth_Click(object sender, RoutedEventArgs e)
+    {
+        if (_anim == null) return;
+        _anim.Smooth = AnimSmooth.IsChecked == true;
         SaveAnim();
     }
 
@@ -894,23 +901,38 @@ public partial class MainWindow : Window
     {
         if (_playTimer != null) { StopPlaying(); return; }
         if (_anim == null || _anim.Frames.Count == 0) return;
-        _playFrame = 0;
-        _playTimer = new DispatcherTimer();
+        var anim = _anim;
+        var palette = _config.Palette;
+        var frames = anim.Frames.Select(f => (Ms: Math.Max(f.Ms, 10), Colours: f.Resolve(_cabinet, palette))).ToList();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        int total = frames.Sum(f => f.Ms);
+
+        // Works out where in the animation the clock is, blending between frames when it's smooth.
+        _playTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(anim.Smooth ? 30 : 15) };
         _playTimer.Tick += (_, _) =>
         {
-            if (_anim == null || _anim.Frames.Count == 0) { StopPlaying(); return; }
-            if (_playFrame >= _anim.Frames.Count)
+            var at = (int)clock.ElapsedMilliseconds;
+            if (!anim.Loop && at >= total) { StopPlaying(); return; }
+            at %= Math.Max(total, 1);
+            int i = 0;
+            while (i < frames.Count - 1 && at >= frames[i].Ms) { at -= frames[i].Ms; i++; }
+            var from = frames[i].Colours;
+            var shown = from;
+            if (anim.Smooth)
             {
-                if (!_anim.Loop) { StopPlaying(); return; }
-                _playFrame = 0;
+                var to = i + 1 < frames.Count ? frames[i + 1].Colours : anim.Loop ? frames[0].Colours : from;
+                shown = Engine.Blend(from, to, (double)at / frames[i].Ms);
             }
-            var f = _anim.Frames[_playFrame++];
-            DrawAnimPanel(f);
-            _playTimer!.Interval = TimeSpan.FromMilliseconds(Math.Max(f.Ms, 10));
+            DrawAnimColours(shown);
         };
-        _playTimer.Interval = TimeSpan.FromMilliseconds(1);
         _playTimer.Start();
         PlayHereButton.Content = "Stop here";
+    }
+
+    void DrawAnimColours(IReadOnlyDictionary<string, Rgb> colours)
+    {
+        var named = colours.ToDictionary(kv => kv.Key, kv => kv.Value.ToString(), StringComparer.OrdinalIgnoreCase);
+        DrawPanel("anim", AnimMenu, AnimMenuStrip, AnimBalls, AnimBallStrip, AnimPlayers, named, _config.Palette);
     }
 
     void StopPlaying()
@@ -990,9 +1012,28 @@ public partial class MainWindow : Window
         DelaySlider.Value = settings.Browse.DelayMs;
         ShowForSlider.Value = settings.Browse.ShowForSeconds;
         BrightnessSlider.Value = settings.Brightness;
+        RedBalance.Value = settings.Balance.Red;
+        GreenBalance.Value = settings.Balance.Green;
+        BlueBalance.Value = settings.Balance.Blue;
         TrayBox.IsChecked = settings.TrayIcon;
         ShowWhenValues();
         _fillingWhen = false;
+    }
+
+    bool _showingWhite;
+
+    void ShowWhite_Click(object sender, RoutedEventArgs e)
+    {
+        _showingWhite = true;
+        ShowWhite();
+        FooterText.Text = "Every button is white. Move the sliders until it looks white, not tinted.";
+    }
+
+    void ShowWhite() => Send(new[] { "set" }.Concat(_cabinet.Buttons.Select(b => $"{b.Name}=#FFFFFF")).ToArray());
+
+    void ResetBalance_Click(object sender, RoutedEventArgs e)
+    {
+        RedBalance.Value = GreenBalance.Value = BlueBalance.Value = 100;
     }
 
     void ShowWhenValues()
@@ -1000,11 +1041,14 @@ public partial class MainWindow : Window
         DelayValue.Text = DelaySlider.Value == 0 ? "no wait" : $"{DelaySlider.Value / 1000:0.##} seconds";
         ShowForValue.Text = ShowForSlider.Value == 0 ? "until I move" : ShowForSlider.Value == 1 ? "1 second" : $"{ShowForSlider.Value:0} seconds";
         BrightnessValue.Text = $"{BrightnessSlider.Value:0}%";
+        if (RedBalanceValue != null) RedBalanceValue.Text = $"{RedBalance.Value:0}%";
+        if (GreenBalanceValue != null) GreenBalanceValue.Text = $"{GreenBalance.Value:0}%";
+        if (BlueBalanceValue != null) BlueBalanceValue.Text = $"{BlueBalance.Value:0}%";
     }
 
     void Browse_Changed(object sender, RoutedEventArgs e)
     {
-        if (DelayValue == null || BrightnessValue == null) return;
+        if (DelayValue == null || BrightnessValue == null || RedBalance == null || GreenBalance == null || BlueBalance == null || BlueBalanceValue == null) return;
         ShowWhenValues();
         if (_fillingWhen || !_ready) return;
         var s = Safe(() => _config.Settings, "settings.json");
@@ -1013,8 +1057,13 @@ public partial class MainWindow : Window
         s.Browse.DelayMs = (int)DelaySlider.Value;
         s.Browse.ShowForSeconds = (int)ShowForSlider.Value;
         s.Brightness = (int)BrightnessSlider.Value;
+        bool balanceMoved = s.Balance.Red != (int)RedBalance.Value || s.Balance.Green != (int)GreenBalance.Value || s.Balance.Blue != (int)BlueBalance.Value;
+        s.Balance.Red = (int)RedBalance.Value;
+        s.Balance.Green = (int)GreenBalance.Value;
+        s.Balance.Blue = (int)BlueBalance.Value;
         _config.Write(_config.SettingsFile, s);
         Saved("the settings");
+        if (balanceMoved && _showingWhite) ShowWhite();
     }
 
     // ================================================================== colours

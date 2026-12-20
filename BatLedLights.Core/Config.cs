@@ -43,6 +43,8 @@ static class Names
 public sealed class Animation
 {
     public bool Loop { get; set; } = true;
+    /// <summary>Fade smoothly from each frame to the next, instead of jumping.</summary>
+    public bool Smooth { get; set; }
     public List<AnimationFrame> Frames { get; set; } = new();
 
     public int TotalMs => Frames.Sum(f => Math.Max(f.Ms, 10));
@@ -78,6 +80,15 @@ public sealed class LightsSettings
     public int Brightness { get; set; } = 100;
     /// <summary>Show an icon in the notification area while the lights are running.</summary>
     public bool TrayIcon { get; set; } = true;
+    /// <summary>How strong red, green and blue are, as percentages, for LEDs where one colour looks stronger.</summary>
+    public ColourBalance Balance { get; set; } = new();
+}
+
+public sealed class ColourBalance
+{
+    public int Red { get; set; } = 100;
+    public int Green { get; set; } = 100;
+    public int Blue { get; set; } = 100;
 }
 
 public sealed class EventAnimations
