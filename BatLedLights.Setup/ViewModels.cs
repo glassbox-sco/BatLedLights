@@ -92,10 +92,7 @@ public sealed class WiringRow
     public string White { get; set; } = "";
     public bool Assigned { get; set; }
 
-    /// <summary>Colours given this button one by one since the window opened, before it's fully assigned.</summary>
-    public List<string> DoneSoFar { get; } = new();
-
-    public string Status => Assigned ? "assigned" : DoneSoFar.Count == 0 ? "" : string.Join(", ", DoneSoFar).ToLowerInvariant() + " done";
+    public string Status => Assigned ? "assigned" : "";
 
     static string Port(int p) => p > 0 ? p.ToString() : "";
     static int Num(string s) => int.TryParse(s.Trim(), out var n) && n > 0 ? n : 0;

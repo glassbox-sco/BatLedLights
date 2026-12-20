@@ -112,6 +112,12 @@ public partial class MainWindow : Window
                 await Settle();
                 Shot(Path.Combine(folder, "1b-cabinet-editing.png"));
                 WiringGrid.CancelEdit();
+
+                var wizard = new WiringWizardWindow(_cabinet, BoardKind.UltimateIo, 1, 1, _ => { }) { Owner = this };
+                wizard.Show();
+                await Settle();
+                ShotOf(wizard, Path.Combine(folder, "1c-wiring-wizard.png"));
+                wizard.Close();
             }
         }
         Close();
@@ -123,11 +129,13 @@ public partial class MainWindow : Window
         await System.Threading.Tasks.Task.Delay(500);
     }
 
-    void Shot(string file)
+    void Shot(string file) => ShotOf(this, file);
+
+    static void ShotOf(Window window, string file)
     {
-        UpdateLayout();
-        var picture = new RenderTargetBitmap((int)ActualWidth, (int)ActualHeight, 96, 96, PixelFormats.Pbgra32);
-        picture.Render(this);
+        window.UpdateLayout();
+        var picture = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+        picture.Render(window);
         var png = new PngBitmapEncoder();
         png.Frames.Add(BitmapFrame.Create(picture));
         using var f = File.Create(file);
@@ -338,72 +346,23 @@ public partial class MainWindow : Window
         LightPort_Click(sender, e);
     }
 
-    /// <summary>
-    /// The lit port belongs to the selected button, as the colour pressed. It's taken off any other button that
-    /// had it, the next port lights, and when the button has all its colours the next button is picked.
-    /// </summary>
-    void AssignPort_Click(object sender, RoutedEventArgs e)
+    void Wizard_Click(object sender, RoutedEventArgs e)
     {
         CommitGrid();
-        if (WiringGrid.SelectedItem is not WiringRow row)
+        SaveWiring();
+        if (_cabinet.Buttons.Count == 0)
         {
-            FooterText.Text = "Pick the button in the wiring list first.";
+            Problem("Make the button list first (under Your panel), so the wizard has buttons to ask about.");
             return;
         }
         if (FindTarget() is not { } t) return;
-        var colour = (sender as Button)?.Tag as string ?? "";
-        var port = t.Port.ToString();
-
-        bool Same(WiringRow r) => r.Board == t.Board.Kind && r.BoardId.Trim() == t.Board.Id.ToString();
-        foreach (var other in _rows.Where(r => r != row && Same(r)))
-        {
-            bool took = false;
-            if (other.Red == port) { other.Red = ""; took = true; }
-            if (other.Green == port) { other.Green = ""; took = true; }
-            if (other.Blue == port) { other.Blue = ""; took = true; }
-            if (other.White == port) { other.White = ""; took = true; }
-            if (took) { other.Assigned = false; other.DoneSoFar.Clear(); }
-        }
-        if (!Same(row))
-        {
-            // Moving the button to another board: its old ports don't belong there.
-            row.Red = row.Green = row.Blue = row.White = "";
-            row.DoneSoFar.Clear();
-            row.Board = t.Board.Kind;
-            row.BoardId = t.Board.Id.ToString();
-        }
-        switch (colour)
-        {
-            case "Red": row.Red = port; break;
-            case "Green": row.Green = port; break;
-            case "Blue": row.Blue = port; break;
-            default: row.White = port; row.Red = row.Green = row.Blue = ""; break;
-        }
-
-        // Done once each of its colours has been pointed out here (ports it already had don't count until then).
-        if (row.Assigned) { row.Assigned = false; row.DoneSoFar.Clear(); }
-        if (colour == "White") row.DoneSoFar.Clear();
-        else row.DoneSoFar.Remove("White");
-        if (!row.DoneSoFar.Contains(colour)) row.DoneSoFar.Add(colour);
-        bool done = colour == "White"
-            || (new[] { "Red", "Green", "Blue" }.All(row.DoneSoFar.Contains)
-                && new[] { row.Red, row.Green, row.Blue }.Distinct().Count() == 3);
-        if (done) { row.Assigned = true; row.DoneSoFar.Clear(); }
-        WiringGrid.Items.Refresh();
+        var wizard = new WiringWizardWindow(_cabinet, t.Board.Kind, t.Board.Id, 1, args => Send(args)) { Owner = this };
+        if (wizard.ShowDialog() != true || wizard.Result == null) return;
+        _rows.Clear();
+        foreach (var b in wizard.Result.Buttons) _rows.Add(WiringRow.From(b));
+        _cabinet = wizard.Result;
         SaveWiring();
-
-        int index = _rows.IndexOf(row);
-        if (done && index + 1 < _rows.Count)
-        {
-            WiringGrid.SelectedItem = _rows[index + 1];
-            WiringGrid.ScrollIntoView(_rows[index + 1]);
-        }
-        else WiringGrid.SelectedItem = row;
-
-        NextPort_Click(sender, e);
-        var now = WiringGrid.SelectedItem as WiringRow;
-        FooterText.Text = $"Port {port} is {row.Name}'s {(colour == "White" ? "light" : colour.ToLowerInvariant())}. " +
-            (done && now != row && now != null ? $"Now {now.Name}: which colour is port {FindPort.Text} on?" : $"Which colour is port {FindPort.Text} on?");
+        FooterText.Text = $"Wiring saved. {_cabinet.Buttons.Count(b => b.Assigned)} of {_cabinet.Buttons.Count} buttons are assigned.";
     }
 
     void AddButton_Click(object sender, RoutedEventArgs e)

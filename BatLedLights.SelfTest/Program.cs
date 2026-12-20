@@ -31,6 +31,7 @@ public static class Program
         Section("Engine", EngineRuns);
         Section("Background copy", PipeRoundTrip);
         Section("Setup window helpers", SetupHelpers);
+        Section("Wiring wizard", Wizard);
 
         Console.WriteLine($"\n{_passed} passed, {_failed} failed");
         return _failed == 0 ? 0 : 1;
@@ -405,5 +406,51 @@ public static class Program
         st.RetroBatFolder = rb;
         st.Save(cfg);
         Check(SetupSettings.Load(cfg).RetroBatFolder == rb && SetupSettings.Load(new ConfigFolder(rb)).CheckForUpdates, "setup settings saved; defaults when missing");
+    }
+
+    static void Wizard()
+    {
+        // Wired in a different order from the defaults: P1B1 is on 4,5,6 as blue, red, green; P1B2 on 1,2,3.
+        var cab = Cabinet.InOrder(new[] { "P1B1", "P1B2", "EXIT" });
+        var w = new WiringWizard(cab, BoardKind.UltimateIo, 1);
+        Check(w.Port == 1 && w.Count == 96 && w.Suggested == "P1B1", "starts at port 1, suggesting the first button");
+        w.Answer("P1B2", WiringWizard.Red);
+        Check(w.Port == 2 && w.Suggested == "P1B2", "stays on a button until it has all three colours");
+        w.Answer("P1B2", WiringWizard.Green);
+        w.Answer("P1B2", WiringWizard.Blue);
+        Check(w.IsComplete("P1B2") && w.Suggested == "EXIT", "then suggests the next button not yet done");
+        w.Answer("P1B1", WiringWizard.Blue);
+        w.Answer("P1B1", WiringWizard.Red);
+        w.Nothing();
+        Check(w.Back() && w.Port == 6, "back goes to the last port");
+        w.Answer("P1B1", WiringWizard.Green);
+        w.Nothing();
+        Check(w.Port == 8 && !w.Finished && w.Answered == 7, "nothing-lit ports count as answered");
+
+        var done = w.Apply();
+        var b1 = done.Find("P1B1")!; var b2 = done.Find("P1B2")!; var exit = done.Find("EXIT")!;
+        Check(b2.Red == 1 && b2.Green == 2 && b2.Blue == 3 && b2.Assigned, "answers become the wiring, marked assigned");
+        Check(b1.Blue == 4 && b1.Red == 5 && b1.Green == 6 && b1.Assigned, "in whatever order the colours came");
+        Check(exit.Red == 0 && exit.Green == 8 && exit.Blue == 9 && !exit.Assigned, "ports answered for others are taken off a button; ones not asked stay");
+        Check(done.Problems().All(p => p.Contains("EXIT") == false || p.Contains("no ports") == false), "no clashes left behind");
+
+        var single = new WiringWizard(Cabinet.InOrder(new[] { "COIN" }), BoardKind.UltimateIo, 1, 50);
+        single.Answer("COIN", WiringWizard.White);
+        var coin = single.Apply().Find("COIN")!;
+        Check(single.Port == 51 && coin.White == 50 && coin.Red == 0 && coin.Assigned, "one-colour buttons, starting part way");
+
+        var again = new WiringWizard(Cabinet.InOrder(new[] { "P1B1" }), BoardKind.UltimateIo, 1);
+        again.Answer("P1B1", WiringWizard.Red);
+        again.Answer("P1B1", WiringWizard.Red);
+        Check(again.Apply().Find("P1B1")!.Red == 2 && again.ColoursOf("P1B1").Count == 1, "the same colour twice keeps the later port");
+
+        var moved = new WiringWizard(Cabinet.InOrder(new[] { "P3B1" }), BoardKind.UltimateIo, 2);
+        moved.Answer("P3B1", WiringWizard.Red);
+        var p3 = moved.Apply().Find("P3B1")!;
+        Check(p3.BoardId == 2 && p3.Red == 1 && p3.Green == 0 && !p3.Assigned, "answering on another board moves the button there");
+
+        var end = new WiringWizard(Cabinet.InOrder(new[] { "A" }), BoardKind.NanoLed, 1, 60);
+        end.Nothing();
+        Check(end.Finished, "finished after the last port");
     }
 }

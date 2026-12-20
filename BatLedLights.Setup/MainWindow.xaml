@@ -172,17 +172,13 @@
                   <Button Content="Next port" Margin="6,0,0,0" Click="NextPort_Click"/>
                 </WrapPanel>
                 <WrapPanel Margin="0,8,0,0">
-                  <TextBlock x:Name="AssignLabel" Text="That port is the selected button's:" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                  <Button Content="Red" Margin="0,0,6,0" Click="AssignPort_Click" Tag="Red"/>
-                  <Button Content="Green" Margin="0,0,6,0" Click="AssignPort_Click" Tag="Green"/>
-                  <Button Content="Blue" Margin="0,0,6,0" Click="AssignPort_Click" Tag="Blue"/>
-                  <Button Content="Only colour" Margin="0,0,6,0" Click="AssignPort_Click" Tag="White"
-                          ToolTip="For a button with a single-colour LED"/>
-                  <Button Content="Add button here" Margin="12,0,0,0" Click="AddButton_Click"/>
-                  <Button Content="Remove selected" Margin="6,0,0,0" Click="RemoveButton_Click"/>
+                  <Button Content="Wiring wizard..." Style="{StaticResource AccentButton}" Click="Wizard_Click" Margin="0,0,8,0"
+                          ToolTip="Lights each port of the board picked above in turn, and asks which button and colour it is"/>
+                  <Button Content="Add button" Margin="0,0,6,0" Click="AddButton_Click"/>
+                  <Button Content="Remove selected" Click="RemoveButton_Click"/>
                 </WrapPanel>
                 <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,6,0,0"
-                           Text="Light a port, see which colour comes on, and press that colour. The next port lights, and once a button has red, green and blue the list moves to the next button."/>
+                           Text="The wiring wizard goes through the board one port at a time: it lights a port, you say which button lit up and in which colour, and it fills in the list."/>
                 <TextBlock x:Name="WiringProblems" Foreground="#F5A62B" TextWrapping="Wrap" Margin="0,8,0,0"/>
               </StackPanel>
 
@@ -204,7 +200,7 @@
                   <DataGridTextColumn Header="Green" Binding="{Binding Green}" Width="60" EditingElementStyle="{StaticResource CellEdit}"/>
                   <DataGridTextColumn Header="Blue" Binding="{Binding Blue}" Width="60" EditingElementStyle="{StaticResource CellEdit}"/>
                   <DataGridTextColumn Header="White" Binding="{Binding White}" Width="60" EditingElementStyle="{StaticResource CellEdit}"/>
-                  <DataGridTemplateColumn Header="Checked" Width="110" IsReadOnly="True">
+                  <DataGridTemplateColumn Header="" Width="90" IsReadOnly="True">
                     <DataGridTemplateColumn.CellTemplate>
                       <DataTemplate>
                         <TextBlock Text="{Binding Status}" Foreground="{StaticResource AccentBrush}" FontWeight="SemiBold"
