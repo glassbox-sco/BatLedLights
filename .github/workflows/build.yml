@@ -27,6 +27,9 @@ jobs:
       - name: Publish BatLedLights.exe (self-contained, single file)
         run: dotnet publish BatLedLights/BatLedLights.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:PublishReadyToRun=true -p:EnableCompressionInSingleFile=false -o out
 
+      - name: Publish BatLedLightsSetup.exe (the setup window)
+        run: dotnet publish BatLedLights.Setup/BatLedLights.Setup.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o out
+
       # Runs the real exe on Windows with a pretend board: start, hand over commands, quit.
       - name: Try the exe
         shell: pwsh
@@ -45,10 +48,14 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: BatLedLights-win-x64
-          path: out/BatLedLights.exe
+          path: |
+            out/BatLedLights.exe
+            out/BatLedLightsSetup.exe
 
       - name: Attach to release (tags only)
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: out/BatLedLights.exe
+          files: |
+            out/BatLedLights.exe
+            out/BatLedLightsSetup.exe

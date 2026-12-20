@@ -1,0 +1,496 @@
+<Window x:Class="BatLedLights.Setup.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="BatLedLights Setup" Icon="assets/icon.ico"
+        Width="1280" Height="880" MinWidth="1080" MinHeight="700"
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource BgBrush}" Foreground="{StaticResource TextBrush}"
+        FontFamily="Segoe UI" FontSize="13">
+
+  <Window.Resources>
+    <DataTemplate x:Key="CabTemplate">
+      <Button Style="{StaticResource CabButton}" Click="CabButton_Click" MouseRightButtonUp="CabButton_RightClick"
+              ToolTip="{Binding Tip}" Visibility="{Binding Shown}"/>
+    </DataTemplate>
+
+    <!-- The panel picture: menu buttons in a strip, then one area per player (two across) -->
+    <DataTemplate x:Key="PlayerTemplate">
+      <Border Margin="6" Padding="8,10" CornerRadius="10" BorderThickness="1"
+              BorderBrush="{StaticResource LineBrush}" Background="#0B0E15">
+        <StackPanel HorizontalAlignment="Center">
+          <TextBlock Text="{Binding Title}" HorizontalAlignment="Center" FontWeight="Bold"
+                     Foreground="{StaticResource MutedBrush}" Margin="0,0,0,6"/>
+          <ItemsControl ItemsSource="{Binding StartCoin}" ItemTemplate="{StaticResource CabTemplate}" HorizontalAlignment="Center">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+          </ItemsControl>
+          <ItemsControl ItemsSource="{Binding Buttons}" ItemTemplate="{StaticResource CabTemplate}" HorizontalAlignment="Center">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate><UniformGrid Columns="{Binding Columns}"/></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+    </DataTemplate>
+
+    <ItemsPanelTemplate x:Key="PlayersGrid">
+      <UniformGrid Columns="{Binding Tag, RelativeSource={RelativeSource AncestorType=ItemsControl}}"/>
+    </ItemsPanelTemplate>
+    <ItemsPanelTemplate x:Key="Wrap">
+      <WrapPanel HorizontalAlignment="Center"/>
+    </ItemsPanelTemplate>
+  </Window.Resources>
+
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="*"/>
+      <RowDefinition Height="Auto"/>
+    </Grid.RowDefinitions>
+
+    <!-- Header -->
+    <Border Grid.Row="0" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}"
+            BorderThickness="0,0,0,1" Padding="20,12">
+      <DockPanel>
+        <Image Source="assets/icon-256.png" Width="40" Height="40" Margin="0,0,12,0" DockPanel.Dock="Left"/>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+          <Button x:Name="UpdateButton" Content="Update available" Style="{StaticResource AccentButton}"
+                  Visibility="Collapsed" Margin="0,0,10,0" Click="UpdateButton_Click"/>
+          <Border x:Name="StatusPill" CornerRadius="12" Padding="12,5" Background="{StaticResource Panel2Brush}"
+                  BorderBrush="{StaticResource LineBrush}" BorderThickness="1">
+            <TextBlock x:Name="StatusText" Text="Looking for LED boards..."/>
+          </Border>
+        </StackPanel>
+        <StackPanel VerticalAlignment="Center">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="BatLedLights" FontSize="20" FontWeight="Bold"/>
+            <TextBlock Text="  Setup" FontSize="20" Foreground="{StaticResource MutedBrush}"/>
+            <Border Background="#3A2A10" BorderBrush="#F5A62B" BorderThickness="1" CornerRadius="6"
+                    Padding="7,1" Margin="10,3,0,0" VerticalAlignment="Center">
+              <TextBlock Text="BETA" FontSize="11" FontWeight="Bold" Foreground="#F5A62B"/>
+            </Border>
+          </StackPanel>
+          <TextBlock Style="{StaticResource Muted}" Text="Wire up your buttons, choose each game's colours, and make animations. Changes save as you go."/>
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <TabControl x:Name="Tabs" Grid.Row="1" Margin="16,12,16,0" SelectionChanged="Tabs_SelectionChanged">
+
+      <!-- ============================================================ Cabinet -->
+      <TabItem Header="Cabinet">
+        <Grid Margin="0,12,0,0">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="380"/>
+            <ColumnDefinition Width="*"/>
+          </Grid.ColumnDefinitions>
+
+          <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto" Margin="0,0,12,0">
+            <StackPanel>
+              <Border Style="{StaticResource Card}">
+                <StackPanel>
+                  <TextBlock Style="{StaticResource CardTitle}" Text="Your panel"/>
+                  <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,10"
+                             Text="How many players, how many buttons each, and which have Start and Coin."/>
+                  <DockPanel Margin="0,0,0,8">
+                    <TextBlock x:Name="PlayersValue" DockPanel.Dock="Right" Width="20" TextAlignment="Right" Text="2"/>
+                    <TextBlock Text="Players" Width="110" VerticalAlignment="Center"/>
+                    <Slider x:Name="PlayersSlider" Minimum="1" Maximum="4" Value="2" IsSnapToTickEnabled="True"
+                            TickFrequency="1" ValueChanged="PlayersSlider_ValueChanged"/>
+                  </DockPanel>
+                  <ItemsControl x:Name="PlayerRows">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <StackPanel Orientation="Horizontal" Margin="0,4">
+                          <TextBlock Text="{Binding Title}" Width="70" VerticalAlignment="Center"/>
+                          <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding Buttons}" Width="58"/>
+                          <TextBlock Text="buttons" Margin="6,0,14,0" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}"/>
+                          <CheckBox Content="Start" IsChecked="{Binding Start}" Margin="0,0,12,0" VerticalAlignment="Center"/>
+                          <CheckBox Content="Coin" IsChecked="{Binding Coin}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <TextBlock Style="{StaticResource FieldLabel}" Text="Menu buttons (names, separated by commas)" Margin="0,12,0,4"/>
+                  <TextBox x:Name="MenuNames" Text="EXIT, SELECT"/>
+                  <TextBlock Style="{StaticResource FieldLabel}" Text="LED board they're wired to" Margin="0,12,0,4"/>
+                  <StackPanel Orientation="Horizontal">
+                    <ComboBox x:Name="NewBoard" Width="200" DisplayMemberPath="Name"/>
+                    <TextBlock Text="number" Margin="10,0,6,0" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}"/>
+                    <ComboBox x:Name="NewBoardId" Width="56"/>
+                  </StackPanel>
+                  <Button Content="Make the button list" Style="{StaticResource AccentButton}" Margin="0,14,0,0"
+                          HorizontalAlignment="Left" Click="MakeButtons_Click"/>
+                  <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,8,0,0"
+                             Text="Each button gets the next three ports as red, green and blue. Buttons you already wired keep their ports. Fix any that differ in the wiring list."/>
+                </StackPanel>
+              </Border>
+
+              <Border Style="{StaticResource Card}" Margin="0,12,0,0">
+                <StackPanel>
+                  <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="Look again" Click="RefreshBoards_Click"/>
+                    <TextBlock Style="{StaticResource CardTitle}" Text="LED boards plugged in"/>
+                  </DockPanel>
+                  <TextBlock x:Name="BoardsText" TextWrapping="Wrap" Margin="0,6,0,0" Text="Looking..."/>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </ScrollViewer>
+
+          <Border Grid.Column="1" Style="{StaticResource Card}">
+            <DockPanel>
+              <StackPanel DockPanel.Dock="Top">
+                <TextBlock Style="{StaticResource CardTitle}" Text="Wiring"/>
+                <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,8"
+                           Text="Which board ports light each button. Pick a button and press a colour to check it lights the right way, or light ports one at a time to find out which is which."/>
+              </StackPanel>
+
+              <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+                <WrapPanel>
+                  <TextBlock Text="Check the selected button:" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                  <Button Content="Red" Margin="0,0,6,0" Click="TestColour_Click" Tag="Red"/>
+                  <Button Content="Green" Margin="0,0,6,0" Click="TestColour_Click" Tag="Green"/>
+                  <Button Content="Blue" Margin="0,0,6,0" Click="TestColour_Click" Tag="Blue"/>
+                  <Button Content="White" Margin="0,0,6,0" Click="TestColour_Click" Tag="White"/>
+                  <Button Content="All off" Margin="12,0,0,0" Click="AllOff_Click"/>
+                </WrapPanel>
+                <WrapPanel Margin="0,8,0,0">
+                  <TextBlock Text="Light one port:" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                  <ComboBox x:Name="FindBoard" Width="200" DisplayMemberPath="Name"/>
+                  <TextBlock Text="port" Margin="8,0,6,0" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}"/>
+                  <TextBox x:Name="FindPort" Width="50" Text="1"/>
+                  <Button Content="Light it" Margin="6,0,0,0" Click="LightPort_Click"/>
+                  <Button Content="Next port" Margin="6,0,0,0" Click="NextPort_Click"/>
+                  <Button Content="Add button here" Margin="12,0,0,0" Click="AddButton_Click"/>
+                  <Button Content="Remove selected" Margin="6,0,0,0" Click="RemoveButton_Click"/>
+                </WrapPanel>
+                <TextBlock x:Name="WiringProblems" Foreground="#F5A62B" TextWrapping="Wrap" Margin="0,8,0,0"/>
+              </StackPanel>
+
+              <DataGrid x:Name="WiringGrid" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
+                        CanUserResizeRows="False" HeadersVisibility="Column" SelectionMode="Single" GridLinesVisibility="None"
+                        Background="{StaticResource InputBrush}" BorderBrush="{StaticResource LineBrush}"
+                        Foreground="{StaticResource TextBrush}" RowBackground="{StaticResource PanelBrush}"
+                        AlternatingRowBackground="{StaticResource PanelAltBrush}"
+                        CellEditEnding="WiringGrid_CellEditEnding">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="Button" Binding="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Width="*"/>
+                  <DataGridComboBoxColumn x:Name="BoardColumn" Header="Board" SelectedItemBinding="{Binding Board}" Width="150"/>
+                  <DataGridTextColumn Header="No." Binding="{Binding BoardId}" Width="50"/>
+                  <DataGridTextColumn Header="Red" Binding="{Binding Red}" Width="60"/>
+                  <DataGridTextColumn Header="Green" Binding="{Binding Green}" Width="60"/>
+                  <DataGridTextColumn Header="Blue" Binding="{Binding Blue}" Width="60"/>
+                  <DataGridTextColumn Header="White" Binding="{Binding White}" Width="60"/>
+                </DataGrid.Columns>
+              </DataGrid>
+            </DockPanel>
+          </Border>
+        </Grid>
+      </TabItem>
+
+      <!-- ============================================================ Games -->
+      <TabItem Header="Games">
+        <Grid Margin="0,12,0,0">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="320"/>
+            <ColumnDefinition Width="*"/>
+          </Grid.ColumnDefinitions>
+
+          <Border Grid.Column="0" Style="{StaticResource Card}" Margin="0,0,12,0">
+            <DockPanel>
+              <StackPanel DockPanel.Dock="Top">
+                <TextBlock Style="{StaticResource FieldLabel}" Text="System"/>
+                <ComboBox x:Name="SystemsBox" Margin="0,4,0,10" DisplayMemberPath="Title" SelectionChanged="SystemsBox_SelectionChanged"/>
+                <TextBox x:Name="GameSearch" TextChanged="GameSearch_TextChanged" Margin="0,0,0,8" ToolTip="Search games"/>
+              </StackPanel>
+              <TextBlock x:Name="GamesNote" DockPanel.Dock="Bottom" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,8,0,0"/>
+              <ListBox x:Name="GamesList" SelectionChanged="GamesList_SelectionChanged">
+                <ListBox.ItemTemplate>
+                  <DataTemplate>
+                    <StackPanel Orientation="Horizontal">
+                      <TextBlock Text="{Binding Title}" FontWeight="{Binding Weight}"/>
+                      <TextBlock Text="{Binding Mark}" Foreground="{StaticResource AccentBrush}" Margin="8,0,0,0"/>
+                    </StackPanel>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </DockPanel>
+          </Border>
+
+          <Border Grid.Column="1" Style="{StaticResource Card}">
+            <DockPanel>
+              <StackPanel DockPanel.Dock="Top">
+                <TextBlock x:Name="GameTitle" Style="{StaticResource CardTitle}" Text="Pick a system"/>
+                <TextBlock x:Name="GameWhere" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,10"/>
+              </StackPanel>
+              <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+                <TextBlock Style="{StaticResource Muted}" Margin="0,0,0,6"
+                           Text="Pick a colour, then click buttons to paint them. Right-click a button to turn it off."/>
+                <WrapPanel x:Name="GamesPalette"/>
+                <WrapPanel Margin="0,6,0,0">
+                  <Button x:Name="UseDefaultButton" Content="Use the system default" Click="UseDefault_Click" Margin="0,0,8,0"/>
+                  <Button Content="All buttons this colour" Click="PaintAll_Click" Margin="0,0,8,0"/>
+                  <Button Content="All off" Click="GameAllOff_Click" Margin="0,0,20,0"/>
+                  <CheckBox x:Name="LiveBox" Content="Show on the cabinet as I go" VerticalAlignment="Center" Click="LiveBox_Click"/>
+                </WrapPanel>
+              </StackPanel>
+              <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                  <Border x:Name="GamesMenuStrip" Background="{StaticResource PanelBrush}" CornerRadius="10" Padding="10,6"
+                          Margin="0,0,0,12" BorderBrush="{StaticResource LineBrush}" BorderThickness="1">
+                    <StackPanel>
+                      <TextBlock Text="MENU BUTTONS" HorizontalAlignment="Center" FontWeight="Bold" Foreground="{StaticResource MutedBrush}"/>
+                      <ItemsControl x:Name="GamesMenu" ItemTemplate="{StaticResource CabTemplate}" ItemsPanel="{StaticResource Wrap}"/>
+                    </StackPanel>
+                  </Border>
+                  <ItemsControl x:Name="GamesPlayers" Tag="2" ItemTemplate="{StaticResource PlayerTemplate}" ItemsPanel="{StaticResource PlayersGrid}"/>
+                  <TextBlock x:Name="GamesEmpty" Style="{StaticResource Muted}" TextWrapping="Wrap" Visibility="Collapsed"
+                             Text="Your cabinet has no buttons yet. Set them up on the Cabinet tab first."/>
+                </StackPanel>
+              </ScrollViewer>
+            </DockPanel>
+          </Border>
+        </Grid>
+      </TabItem>
+
+      <!-- ============================================================ Animations -->
+      <TabItem Header="Animations">
+        <Grid Margin="0,12,0,0">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="240"/>
+            <ColumnDefinition Width="280"/>
+            <ColumnDefinition Width="*"/>
+          </Grid.ColumnDefinitions>
+
+          <Border Grid.Column="0" Style="{StaticResource Card}" Margin="0,0,12,0">
+            <DockPanel>
+              <TextBlock DockPanel.Dock="Top" Style="{StaticResource CardTitle}" Text="Animations"/>
+              <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                <TextBox x:Name="NewAnimName" ToolTip="Name for a new animation"/>
+                <WrapPanel Margin="0,6,0,0">
+                  <Button Content="New" Click="NewAnim_Click" Margin="0,0,6,0"/>
+                  <Button Content="Copy" Click="CopyAnim_Click" Margin="0,0,6,0"/>
+                  <Button Content="Delete" Click="DeleteAnim_Click"/>
+                </WrapPanel>
+              </StackPanel>
+              <ListBox x:Name="AnimList" SelectionChanged="AnimList_SelectionChanged"/>
+            </DockPanel>
+          </Border>
+
+          <Border Grid.Column="1" Style="{StaticResource Card}" Margin="0,0,12,0">
+            <DockPanel>
+              <StackPanel DockPanel.Dock="Top">
+                <TextBlock Style="{StaticResource CardTitle}" Text="Frames"/>
+                <CheckBox x:Name="AnimLoop" Content="Loop" Margin="0,0,0,8" Click="AnimLoop_Click"/>
+              </StackPanel>
+              <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                <WrapPanel>
+                  <Button Content="Add" Click="AddFrame_Click" Margin="0,0,6,6"/>
+                  <Button Content="Copy" Click="CopyFrame_Click" Margin="0,0,6,6"/>
+                  <Button Content="Delete" Click="DeleteFrame_Click" Margin="0,0,6,6"/>
+                  <Button Content="Up" Click="FrameUp_Click" Margin="0,0,6,6"/>
+                  <Button Content="Down" Click="FrameDown_Click" Margin="0,0,6,6"/>
+                </WrapPanel>
+                <TextBlock Style="{StaticResource FieldLabel}" Text="Frame length (ms)"/>
+                <TextBox x:Name="FrameMs" Margin="0,4,0,8" LostFocus="FrameMs_LostFocus"/>
+                <TextBlock Style="{StaticResource FieldLabel}" Text="Every button starts as"/>
+                <ComboBox x:Name="FrameAll" Margin="0,4,0,0" SelectionChanged="FrameAll_SelectionChanged"/>
+              </StackPanel>
+              <ListBox x:Name="FrameList" SelectionChanged="FrameList_SelectionChanged"/>
+            </DockPanel>
+          </Border>
+
+          <Border Grid.Column="2" Style="{StaticResource Card}">
+            <DockPanel>
+              <StackPanel DockPanel.Dock="Top">
+                <TextBlock x:Name="AnimTitle" Style="{StaticResource CardTitle}" Text="Pick or make an animation"/>
+                <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,10"
+                           Text="Click buttons to give them their own colour in this frame. Right-click to go back to the frame's starting colour."/>
+              </StackPanel>
+              <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+                <WrapPanel x:Name="AnimPalette"/>
+                <WrapPanel Margin="0,6,0,0">
+                  <Button x:Name="PlayHereButton" Content="Play here" Click="PlayHere_Click" Margin="0,0,8,0"/>
+                  <Button Content="Play on the cabinet" Click="PlayCabinet_Click" Margin="0,0,8,0"/>
+                  <Button Content="Stop" Click="StopAnim_Click"/>
+                </WrapPanel>
+              </StackPanel>
+              <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                  <Border x:Name="AnimMenuStrip" Background="{StaticResource PanelBrush}" CornerRadius="10" Padding="10,6"
+                          Margin="0,0,0,12" BorderBrush="{StaticResource LineBrush}" BorderThickness="1">
+                    <ItemsControl x:Name="AnimMenu" ItemTemplate="{StaticResource CabTemplate}" ItemsPanel="{StaticResource Wrap}"/>
+                  </Border>
+                  <ItemsControl x:Name="AnimPlayers" Tag="2" ItemTemplate="{StaticResource PlayerTemplate}" ItemsPanel="{StaticResource PlayersGrid}"/>
+                </StackPanel>
+              </ScrollViewer>
+            </DockPanel>
+          </Border>
+        </Grid>
+      </TabItem>
+
+      <!-- ============================================================ When -->
+      <TabItem Header="When things happen">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,12,0,0">
+          <StackPanel MaxWidth="760" HorizontalAlignment="Left">
+            <Border Style="{StaticResource Card}">
+              <StackPanel>
+                <TextBlock Style="{StaticResource CardTitle}" Text="Animations"/>
+                <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,10"
+                           Text="What plays at each moment. With none, the buttons go off (or show the game's colours)."/>
+                <Grid x:Name="EventsGrid">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="260"/>
+                    <ColumnDefinition Width="*"/>
+                  </Grid.ColumnDefinitions>
+                </Grid>
+              </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}" Margin="0,12,0,0">
+              <StackPanel>
+                <TextBlock Style="{StaticResource CardTitle}" Text="Browsing games"/>
+                <CheckBox x:Name="BrowseLight" Content="Light each game's buttons as I move through the list" Click="Browse_Changed" Margin="0,4,0,10"/>
+                <DockPanel Margin="0,0,0,8">
+                  <TextBlock x:Name="DelayValue" DockPanel.Dock="Right" Width="110" TextAlignment="Right"/>
+                  <TextBlock Text="Wait before lighting" Width="200" VerticalAlignment="Center"/>
+                  <Slider x:Name="DelaySlider" Minimum="0" Maximum="1500" TickFrequency="50" IsSnapToTickEnabled="True" ValueChanged="Browse_Changed"/>
+                </DockPanel>
+                <DockPanel Margin="0,0,0,8">
+                  <TextBlock x:Name="ShowForValue" DockPanel.Dock="Right" Width="110" TextAlignment="Right"/>
+                  <TextBlock Text="Keep them lit for" Width="200" VerticalAlignment="Center"/>
+                  <Slider x:Name="ShowForSlider" Minimum="0" Maximum="60" TickFrequency="1" IsSnapToTickEnabled="True" ValueChanged="Browse_Changed"/>
+                </DockPanel>
+                <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap"
+                           Text="A short wait stops the buttons flickering while you scroll quickly. 0 seconds keeps them lit until you move."/>
+              </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}" Margin="0,12,0,0">
+              <StackPanel>
+                <TextBlock Style="{StaticResource CardTitle}" Text="Brightness"/>
+                <DockPanel>
+                  <TextBlock x:Name="BrightnessValue" DockPanel.Dock="Right" Width="60" TextAlignment="Right"/>
+                  <Slider x:Name="BrightnessSlider" Minimum="10" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True" ValueChanged="Browse_Changed"/>
+                </DockPanel>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+
+      <!-- ============================================================ Colours -->
+      <TabItem Header="Colours">
+        <Grid Margin="0,12,0,0">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="320"/>
+            <ColumnDefinition Width="*"/>
+          </Grid.ColumnDefinitions>
+          <Border Grid.Column="0" Style="{StaticResource Card}" Margin="0,0,12,0">
+            <DockPanel>
+              <TextBlock DockPanel.Dock="Top" Style="{StaticResource CardTitle}" Text="Colours"/>
+              <ListBox x:Name="ColourList" SelectionChanged="ColourList_SelectionChanged">
+                <ListBox.ItemTemplate>
+                  <DataTemplate>
+                    <StackPanel Orientation="Horizontal">
+                      <Ellipse Width="18" Height="18" Fill="{Binding Brush}" Stroke="{StaticResource LineBrush}" Margin="0,0,10,0"/>
+                      <TextBlock Text="{Binding Name}"/>
+                      <TextBlock Text="{Binding Note}" Foreground="{StaticResource MutedBrush}" Margin="8,0,0,0"/>
+                    </StackPanel>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </DockPanel>
+          </Border>
+          <Border Grid.Column="1" Style="{StaticResource Card}" VerticalAlignment="Top">
+            <StackPanel MaxWidth="520" HorizontalAlignment="Left">
+              <TextBlock Style="{StaticResource CardTitle}" Text="Make or change a colour"/>
+              <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,10"
+                         Text="Your own colours appear in the colour pickers with the rest. A name you give that matches a built-in colour replaces it."/>
+              <TextBlock Style="{StaticResource FieldLabel}" Text="Name"/>
+              <TextBox x:Name="ColourName" Margin="0,4,0,10"/>
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*"/>
+                  <ColumnDefinition Width="120"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel>
+                  <DockPanel Margin="0,0,0,6"><TextBlock Text="Red" Width="50"/><TextBlock x:Name="RValue" DockPanel.Dock="Right" Width="36" TextAlignment="Right"/><Slider x:Name="RSlider" Maximum="255" ValueChanged="ColourSlider_Changed"/></DockPanel>
+                  <DockPanel Margin="0,0,0,6"><TextBlock Text="Green" Width="50"/><TextBlock x:Name="GValue" DockPanel.Dock="Right" Width="36" TextAlignment="Right"/><Slider x:Name="GSlider" Maximum="255" ValueChanged="ColourSlider_Changed"/></DockPanel>
+                  <DockPanel Margin="0,0,0,6"><TextBlock Text="Blue" Width="50"/><TextBlock x:Name="BValue" DockPanel.Dock="Right" Width="36" TextAlignment="Right"/><Slider x:Name="BSlider" Maximum="255" ValueChanged="ColourSlider_Changed"/></DockPanel>
+                  <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                    <TextBlock Text="Hex" Width="50" VerticalAlignment="Center"/>
+                    <TextBox x:Name="HexBox" Width="100" LostFocus="HexBox_LostFocus"/>
+                  </StackPanel>
+                </StackPanel>
+                <Ellipse x:Name="ColourPreview" Grid.Column="1" Width="90" Height="90" Stroke="{StaticResource LineBrush}" StrokeThickness="2"/>
+              </Grid>
+              <WrapPanel Margin="0,14,0,0">
+                <Button Content="Save colour" Style="{StaticResource AccentButton}" Click="SaveColour_Click" Margin="0,0,8,0"/>
+                <Button x:Name="DeleteColourButton" Content="Delete" Click="DeleteColour_Click" Margin="0,0,8,0"/>
+                <Button Content="Show on every button" Click="ShowColour_Click"/>
+              </WrapPanel>
+            </StackPanel>
+          </Border>
+        </Grid>
+      </TabItem>
+
+      <!-- ============================================================ About -->
+      <TabItem Header="About">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,12,0,0">
+          <StackPanel MaxWidth="760" HorizontalAlignment="Left">
+            <Border Style="{StaticResource Card}">
+              <DockPanel>
+                <Image Source="assets/icon-256.png" Width="96" Height="96" Margin="0,0,18,0" DockPanel.Dock="Left" VerticalAlignment="Top"/>
+                <StackPanel>
+                  <TextBlock Text="BatLedLights" FontSize="22" FontWeight="Bold"/>
+                  <TextBlock x:Name="AboutVersion" Foreground="{StaticResource MutedBrush}" Margin="0,2,0,8"/>
+                  <TextBlock x:Name="AboutAuthors" TextWrapping="Wrap"/>
+                  <TextBlock TextWrapping="Wrap" Margin="0,8,0,0" Style="{StaticResource Muted}"
+                             Text="Lights the RGB buttons on a RetroBat cabinet with Ultimarc LED boards: I-PAC Ultimate I/O, PacLED64 and Nano-LED."/>
+                  <WrapPanel Margin="0,12,0,0">
+                    <Button Content="Project page" Click="OpenRepo_Click" Margin="0,0,8,0"/>
+                    <Button Content="Check for updates" Click="CheckUpdates_Click" Margin="0,0,8,0"/>
+                  </WrapPanel>
+                  <CheckBox x:Name="AutoUpdateBox" Content="Check for updates when this window opens" Margin="0,10,0,0" Click="AutoUpdateBox_Click"/>
+                  <TextBlock x:Name="UpdateText" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                </StackPanel>
+              </DockPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}" Margin="0,12,0,0">
+              <StackPanel>
+                <TextBlock Style="{StaticResource CardTitle}" Text="Folders"/>
+                <TextBlock Style="{StaticResource FieldLabel}" Text="RetroBat" Margin="0,4,0,4"/>
+                <DockPanel>
+                  <Button DockPanel.Dock="Right" Content="Choose..." Margin="8,0,0,0" Click="ChooseRetroBat_Click"/>
+                  <TextBox x:Name="RetroBatBox" LostFocus="RetroBatBox_LostFocus"/>
+                </DockPanel>
+                <TextBlock Style="{StaticResource FieldLabel}" Text="Settings" Margin="0,12,0,4"/>
+                <DockPanel>
+                  <Button DockPanel.Dock="Right" Content="Open" Margin="8,0,0,0" Click="OpenSettings_Click"/>
+                  <TextBox x:Name="SettingsBox" IsReadOnly="True"/>
+                </DockPanel>
+                <TextBlock Style="{StaticResource FieldLabel}" Text="Log" Margin="0,12,0,4"/>
+                <DockPanel>
+                  <Button DockPanel.Dock="Right" Content="Open" Margin="8,0,0,0" Click="OpenLog_Click"/>
+                  <TextBox x:Name="LogBox" IsReadOnly="True"/>
+                </DockPanel>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+    </TabControl>
+
+    <!-- Footer -->
+    <Border Grid.Row="2" Padding="20,8">
+      <DockPanel>
+        <TextBlock x:Name="FooterRight" DockPanel.Dock="Right" Style="{StaticResource Muted}"/>
+        <TextBlock x:Name="FooterText" Style="{StaticResource Muted}"/>
+      </DockPanel>
+    </Border>
+  </Grid>
+</Window>

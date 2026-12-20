@@ -30,6 +30,7 @@ public static class Program
         Section("Commands", CommandParsing);
         Section("Engine", EngineRuns);
         Section("Background copy", PipeRoundTrip);
+        Section("Setup window helpers", SetupHelpers);
 
         Console.WriteLine($"\n{_passed} passed, {_failed} failed");
         return _failed == 0 ? 0 : 1;
@@ -246,6 +247,8 @@ public static class Program
         Check(Commands.Parse(new[] { "--frontend-start" }).Kind == CommandKind.FrontEndStart, "leading dashes allowed");
         Check(Commands.Parse(new[] { "1" }).Kind == CommandKind.Unknown, "no number commands");
         Check(Commands.Parse(Array.Empty<string>()).Kind == CommandKind.Unknown, "nothing is unknown");
+        Check(Commands.PortOf(new[] { "ultimateio", "1", "7" }) == (BoardKind.UltimateIo, 1, 7), "port command reads board, id and port");
+        Check(Commands.PortOf(new[] { "9", "1", "7" }) == null && Commands.PortOf(new[] { "PacLed64", "1" }) == null, "bad port commands refused");
         var set = Commands.SetItems(new[] { "P1B1=Red", "P1B2=#0000FF", "junk", "P1B3=notacolour" }, new Palette());
         Check(set.Count == 2 && set["p1b2"] == new Rgb(0, 0, 255), "set reads button=colour pairs and skips the rest");
     }
@@ -287,6 +290,10 @@ public static class Program
         engine.Running.Wait(1000);
         lock (log) Check(log.Any(l => l.Contains("no animation called nothere")), "missing animations are logged");
 
+        engine.Handle(Commands.Parse(new[] { "port", "UltimateIo", "1", "40" }));
+        engine.Running.Wait(1000);
+        Check(sim.Levels[39] == 255 && sim.Levels.Count(v => v > 0) == 1, "port lights that one port and nothing else");
+
         Check(!engine.Handle(Commands.Parse(new[] { "quit" })), "quit says stop");
         engine.Running.Wait(1000);
         Check(sim.Levels.All(v => v == 0), "and turns everything off");
@@ -321,5 +328,72 @@ public static class Program
         bool quitSent = Host.Send(new[] { "quit" }, pipe, 1000);
         Check(quitSent, "quit reaches the running copy");
         Check(server.Wait(3000), "quit stops the running copy");
+    }
+
+    static void SetupHelpers()
+    {
+        var names = ButtonNames.For(new[] { (6, true, true), (6, true, true), (4, true, false), (4, true, false) }, new[] { "exit", "select", "pause", "configure" });
+        var pic = PanelLayout.For(Cabinet.InOrder(names));
+        Check(pic.Menu.SequenceEqual(new[] { "EXIT", "SELECT", "PAUSE", "CONFIGURE" }), "menu buttons in their own strip");
+        Check(pic.Players.Count == 4 && pic.Players[0].Columns == 3 && pic.Players[2].Columns == 4, "6 buttons in rows of 3, 4 buttons in one row");
+        Check(pic.Players[0].Buttons.SequenceEqual(new[] { "P1B4", "P1B5", "P1B6", "P1B1", "P1B2", "P1B3" }), "button 1 starts the bottom row");
+        Check(pic.Players[0].StartCoin.SequenceEqual(new[] { "P1START", "P1COIN" }) && pic.Players[2].StartCoin.Single() == "P3START", "start then coin");
+        Check(PanelLayout.BottomUp(new[] { "1", "2", "3", "4", "5" }, 3).SequenceEqual(new string?[] { "4", "5", null, "1", "2", "3" }), "short top row padded");
+        var ten = Enumerable.Range(1, 10).Select(i => ButtonNames.Button(1, i)).ToList();
+        Check(PanelLayout.For(Cabinet.InOrder(ten)).Players[0].Buttons[5] == "P1B1", "10 buttons: 1 starts the bottom row of 5");
+
+        var old = Cabinet.InOrder(new[] { "P1B1", "P1B2" });
+        old.Buttons[1].Red = 50; old.Buttons[1].Green = 51; old.Buttons[1].Blue = 52;
+        var (rebuilt, skipped) = Cabinet.Rebuild(old, new[] { "P1B2", "P1B3", "p1b1", "EXIT" }, BoardKind.UltimateIo, 1);
+        Check(rebuilt.Buttons.Select(b => b.Name).SequenceEqual(new[] { "P1B2", "P1B3", "P1B1", "EXIT" }), "rebuilt list follows the new order");
+        Check(rebuilt.Find("P1B2")!.Red == 50 && rebuilt.Find("P1B1")!.Red == 1, "wired buttons keep their ports");
+        Check(rebuilt.Find("P1B3")!.Red == 4 && rebuilt.Find("EXIT")!.Red == 7 && skipped.Count == 0, "new buttons take the free ports");
+        var crowded = Cabinet.Rebuild(new Cabinet(), Enumerable.Range(1, 40).Select(i => "B" + i), BoardKind.NanoLed, 1);
+        Check(crowded.Cabinet.Buttons.Count == 20 && crowded.Skipped.Count == 20, "buttons that don't fit are reported");
+        var playersBack = Cabinet.InOrder(names).Players();
+        Check(playersBack.SequenceEqual(new[] { (6, true, true), (6, true, true), (4, true, false), (4, true, false) }), "players read back from a saved cabinet");
+        Check(Cabinet.InOrder(names).MenuButtons().Count == 4, "menu buttons read back");
+
+        var sys = new SystemColours();
+        ColourEditing.Set(sys, null, "P1B1", "Red");
+        ColourEditing.Set(sys, null, "P1B2", "Blue");
+        ColourEditing.Set(sys, "sf2", "P1B1", "Green");
+        Check(sys.Games["SF2"]["P1B2"] == "Blue" && sys.Games["sf2"]["P1B1"] == "Green", "a game's first change copies the default");
+        Check(sys.Default["P1B1"] == "Red", "and leaves the default alone");
+        ColourEditing.Set(sys, "sf2", "P1B2", null);
+        Check(!sys.Games["sf2"].ContainsKey("P1B2") && ColourEditing.HasOwn(sys, "sf2"), "null turns a button off for that game");
+        Check(ColourEditing.Shown(sys, "mk")["P1B1"] == "Red", "games without their own show the default");
+        Check(ColourEditing.UseDefault(sys, "sf2") && !ColourEditing.HasOwn(sys, "sf2"), "back to the default");
+        var fallback = new SystemColours { Default = new() { ["P1START"] = "White" } };
+        Check(ColourEditing.Shown(new SystemColours(), "x", fallback).ContainsKey("P1START"), "an empty system shows the all-systems default");
+
+        var rb = Path.Combine(Path.GetTempPath(), "rb-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(rb, "roms", "snes", "images"));
+        Directory.CreateDirectory(Path.Combine(rb, "roms", "empty"));
+        Directory.CreateDirectory(Path.Combine(rb, "roms", "_hidden"));
+        Directory.CreateDirectory(Path.Combine(rb, "roms", "ps2", "God of War"));
+        File.WriteAllText(Path.Combine(rb, "roms", "snes", "smw.sfc"), "");
+        File.WriteAllText(Path.Combine(rb, "roms", "snes", "zelda.zip"), "");
+        File.WriteAllText(Path.Combine(rb, "roms", "snes", "readme.txt"), "");
+        File.WriteAllText(Path.Combine(rb, "roms", "_hidden", "x.zip"), "");
+        File.WriteAllText(Path.Combine(rb, "roms", "snes", "gamelist.xml"),
+            "<gameList><game><path>./smw.sfc</path><name>Super Mario World</name></game></gameList>");
+        Check(RetroBatGames.Systems(rb).SequenceEqual(new[] { "ps2", "snes" }), "systems with games, hidden and empty ones skipped");
+        var games = RetroBatGames.Games(rb, "snes");
+        Check(games.Count == 2 && games[0] == new GameEntry("smw", "Super Mario World") && games[1].Title == "zelda", "games with gamelist titles; media and text skipped");
+        Check(RetroBatGames.Games(rb, "ps2").Single().Rom == "God of War", "a game in a folder");
+        Check(RetroBatGames.Games(rb, "..").Count == 0 && RetroBatGames.Systems("").Count == 0, "bad names and no folder are empty");
+
+        Check(UpdateCheck.IsNewer("v0.2.0Beta", "0.1.0") && !UpdateCheck.IsNewer("v0.1.0Beta", "0.1.0"), "update check reads tags like v0.1.0Beta");
+        Check(UpdateCheck.FromJson(@"{""tag_name"":""v0.3.0"",""html_url"":""u"",""draft"":true}") == null, "drafts ignored");
+        Check(EngineLink.SetArgs(new Dictionary<string, Rgb> { ["P1B1"] = new(255, 0, 0) }).SequenceEqual(new[] { "set", "P1B1=#FF0000" }), "set arguments for the live preview");
+
+        var cfg = new ConfigFolder(TempConfig());
+        Check(cfg.UserColours["ryu red"] == "#E00000" && cfg.AnimationNames.Single() == "blink", "own colours and animation names listed");
+        Check(cfg.SystemFile("SNES").EndsWith("snes.json") && cfg.SystemFile("n64").EndsWith("n64.json"), "system files found in any case, new ones named as given");
+        var st = SetupSettings.Load(cfg);
+        st.RetroBatFolder = rb;
+        st.Save(cfg);
+        Check(SetupSettings.Load(cfg).RetroBatFolder == rb && SetupSettings.Load(new ConfigFolder(rb)).CheckForUpdates, "setup settings saved; defaults when missing");
     }
 }

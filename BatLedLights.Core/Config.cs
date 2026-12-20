@@ -166,6 +166,24 @@ public sealed class ConfigFolder
     public LightsSettings Settings => Read<LightsSettings>(SettingsFile) ?? new LightsSettings();
     public Palette Palette => new(Read<Dictionary<string, string>>(ColoursFile));
 
+    /// <summary>The user's own colours as written in colours.json (name to "#RRGGBB" or "r,g,b").</summary>
+    public Dictionary<string, string> UserColours =>
+        new(Read<Dictionary<string, string>>(ColoursFile) ?? new(), StringComparer.OrdinalIgnoreCase);
+
+    public IEnumerable<string> AnimationNames =>
+        Directory.Exists(AnimationsFolder)
+            ? Directory.GetFiles(AnimationsFolder, "*.json").Select(f => System.IO.Path.GetFileNameWithoutExtension(f)!)
+                .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
+            : Enumerable.Empty<string>();
+
+    public IEnumerable<string> SystemFileNames =>
+        Directory.Exists(SystemsFolder)
+            ? Directory.GetFiles(SystemsFolder, "*.json").Select(f => System.IO.Path.GetFileNameWithoutExtension(f)!)
+            : Enumerable.Empty<string>();
+
+    public string SystemFile(string system) => FileIn(SystemsFolder, system) is { Length: > 0 } f ? f : System.IO.Path.Combine(SystemsFolder, system + ".json");
+    public string AnimationFile(string name) => FileIn(AnimationsFolder, name) is { Length: > 0 } f ? f : System.IO.Path.Combine(AnimationsFolder, name + ".json");
+
     public SystemColours? ColoursFor(string system) => Read<SystemColours>(FileIn(SystemsFolder, system));
 
     public Animation? Animation(string? name) => Read<Animation>(FileIn(AnimationsFolder, name));

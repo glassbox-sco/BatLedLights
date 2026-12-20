@@ -51,6 +51,51 @@ public sealed class Cabinet
         return cab;
     }
 
+    /// <summary>
+    /// A new button list for the names given, in that order. Buttons already wired keep their wiring; new ones get
+    /// the first three free ports in a row on the chosen board. Names that don't fit are returned in Skipped.
+    /// </summary>
+    public static (Cabinet Cabinet, List<string> Skipped) Rebuild(Cabinet existing, IEnumerable<string> names, BoardKind board, int boardId)
+    {
+        var result = new Cabinet();
+        var skipped = new List<string>();
+        var list = names.Select(n => n.Trim()).Where(n => n.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var kept = list.Select(existing.Find).OfType<ButtonWiring>().ToList();
+        var used = new HashSet<int>(kept.Where(b => b.Board == board && b.BoardId == boardId).SelectMany(b => b.UsedPorts));
+        int max = UltimarcProtocol.LedCount(board);
+
+        foreach (var name in list)
+        {
+            var old = existing.Find(name);
+            if (old != null) { result.Buttons.Add(old); continue; }
+            int port = 1;
+            while (port + 2 <= max && (used.Contains(port) || used.Contains(port + 1) || used.Contains(port + 2))) port++;
+            if (port + 2 > max) { skipped.Add(name); continue; }
+            used.UnionWith(new[] { port, port + 1, port + 2 });
+            result.Buttons.Add(new ButtonWiring { Name = name, Board = board, BoardId = boardId, Red = port, Green = port + 1, Blue = port + 2 });
+        }
+        return (result, skipped);
+    }
+
+    /// <summary>
+    /// Players worked out from the button names: how many numbered buttons each has and whether it has Start and
+    /// Coin. Used to fill in the setup window from a saved cabinet.
+    /// </summary>
+    public List<(int Buttons, bool Start, bool Coin)> Players()
+    {
+        var result = new List<(int, bool, bool)>();
+        int top = Buttons.Select(b => ButtonNames.PlayerOf(b.Name) ?? 0).DefaultIfEmpty(0).Max();
+        for (int p = 1; p <= top; p++)
+        {
+            var mine = Buttons.Where(b => ButtonNames.PlayerOf(b.Name) == p).Select(b => b.Name.ToUpperInvariant()).ToList();
+            int count = mine.Count(n => !n.EndsWith("START") && !n.EndsWith("COIN"));
+            result.Add((count, mine.Contains(ButtonNames.Start(p)), mine.Contains(ButtonNames.Coin(p))));
+        }
+        return result;
+    }
+
+    public List<string> MenuButtons() => Buttons.Where(b => ButtonNames.PlayerOf(b.Name) == null).Select(b => b.Name).ToList();
+
     /// <summary>Things wrong with the wiring, in plain words. Empty when it's all fine.</summary>
     public List<string> Problems()
     {

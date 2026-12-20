@@ -13,6 +13,22 @@ It drives Ultimarc LED boards directly over USB, with no extra driver or DLL:
 
 Settings are kept in a few simple files, and a setup window makes them for you.
 
+## Getting started
+
+Download `BatLedLights.exe` and `BatLedLightsSetup.exe` from the latest release and keep them in the same folder.
+Open **BatLedLightsSetup.exe** (or double-click BatLedLights.exe, which opens it) to:
+
+- **Cabinet**: say how many players, buttons, Start and Coin buttons and menu buttons you have, then check the
+  wiring by lighting buttons and ports one at a time.
+- **Games**: pick a system and a game, then paint its buttons. Each system has a default for games without
+  colours of their own.
+- **Animations**: make animations frame by frame and play them in the window or on the cabinet.
+- **When things happen**: choose what plays when RetroBat opens, in the menus, when a game starts and so on, and
+  how browsing behaves.
+- **Colours**: add your own named colours.
+
+Everything saves as you go, and the lights pick up changes straight away.
+
 ## How it runs
 
 `BatLedLights.exe` has no window. The first call starts it in the background, where it keeps the boards open;

@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <RootNamespace>BatLedLights.Setup</RootNamespace>
+    <AssemblyName>BatLedLightsSetup</AssemblyName>
+    <ApplicationIcon>..\assets\icon.ico</ApplicationIcon>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\BatLedLights.Core\BatLedLights.Core.csproj" />
+    <Resource Include="..\assets\icon.ico" Link="assets\icon.ico" />
+    <Resource Include="..\assets\icon-256.png" Link="assets\icon-256.png" />
+  </ItemGroup>
+
+</Project>

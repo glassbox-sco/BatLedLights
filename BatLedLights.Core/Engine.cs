@@ -20,6 +20,7 @@ public enum CommandKind
     Light,
     Animation,
     Set,
+    Port,
     Off,
     Quit,
 }
@@ -36,6 +37,7 @@ public sealed record Command(CommandKind Kind, string System = "", string Game =
 ///   light &lt;system&gt; &lt;game&gt;             (show a game's colours now)
 ///   animation &lt;name&gt;
 ///   set P1B1=Red P2B3=#00FF00 ...         (other buttons go off)
+///   port &lt;board&gt; &lt;id&gt; &lt;port&gt;            (only that port lit, for finding the wiring)
 ///   off | quit
 /// </summary>
 public static class Commands
@@ -59,10 +61,20 @@ public static class Commands
             "light" => new(CommandKind.Light, A(1), A(2)),
             "animation" => new(CommandKind.Animation, Text: A(1)),
             "set" => new(CommandKind.Set, Items: args.Skip(1).ToList()),
+            "port" => new(CommandKind.Port, Items: args.Skip(1).ToList()),
             "off" => new(CommandKind.Off),
             "quit" => new(CommandKind.Quit),
             _ => new(CommandKind.Unknown, Text: string.Join(" ", args)),
         };
+    }
+
+    /// <summary>"UltimateIo 1 7" as board, id and port. Null if it doesn't read.</summary>
+    public static (Hardware.BoardKind Kind, int Id, int Port)? PortOf(IReadOnlyList<string> items)
+    {
+        if (items.Count != 3) return null;
+        if (!Enum.TryParse<Hardware.BoardKind>(items[0], true, out var kind) || !Enum.IsDefined(kind)) return null;
+        if (!int.TryParse(items[1], out var id) || !int.TryParse(items[2], out var port) || id < 1 || port < 1) return null;
+        return (kind, id, port);
     }
 
     /// <summary>"P1B1=Red" items as button to colour. Items that don't read are left out.</summary>
@@ -151,6 +163,16 @@ public sealed class Engine : IDisposable
             case CommandKind.Set:
                 var colours = Commands.SetItems(cmd.Items ?? Array.Empty<string>(), _config.Palette);
                 Start("buttons set", _ => { Show(colours); return Task.CompletedTask; });
+                break;
+            case CommandKind.Port:
+                var p = Commands.PortOf(cmd.Items ?? Array.Empty<string>());
+                if (p == null) { _log("port needs a board, its number and a port, like: port UltimateIo 1 7"); break; }
+                Start($"port {p.Value.Port} on {p.Value.Kind} #{p.Value.Id}", _ =>
+                {
+                    _panel.AllOff();
+                    _panel.SetPort(p.Value.Kind, p.Value.Id, p.Value.Port, 255);
+                    return Task.CompletedTask;
+                });
                 break;
             case CommandKind.Off:
                 Start("off", _ => { _panel.AllOff(); return Task.CompletedTask; });

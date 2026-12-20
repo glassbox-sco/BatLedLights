@@ -14,6 +14,9 @@ namespace BatLedLights;
 //   --simulate (anywhere in the arguments) runs without hardware, for trying things out
 internal static class Program
 {
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    static extern int MessageBoxW(IntPtr owner, string text, string caption, uint type);
+
     [STAThread]
     static int Main(string[] argv)
     {
@@ -22,6 +25,23 @@ internal static class Program
 
         var log = new LogFile(Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BatLedLights", "lights.log"));
+
+        // Double-clicked: there's nothing to light, so open the setup window instead.
+        if (argv.Length == 0)
+        {
+            var setup = Path.Combine(AppContext.BaseDirectory, "BatLedLightsSetup.exe");
+            if (File.Exists(setup))
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(setup) { UseShellExecute = true })?.Dispose();
+                return 0;
+            }
+            if (OperatingSystem.IsWindows())
+                MessageBoxW(IntPtr.Zero,
+                    "BatLedLights runs in the background and is started by RetroBat.\n\n" +
+                    "To set up your buttons, put BatLedLightsSetup.exe in the same folder and open that.",
+                    "BatLedLights", 0x40);
+            return 0;
+        }
 
         if (args.Count == 1 && args[0].Equals("boards", StringComparison.OrdinalIgnoreCase))
         {

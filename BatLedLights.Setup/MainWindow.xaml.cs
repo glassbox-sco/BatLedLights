@@ -1,0 +1,1006 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Threading;
+using BatLedLights.Core;
+using BatLedLights.Core.Hardware;
+
+namespace BatLedLights.Setup;
+
+public partial class MainWindow : Window
+{
+    readonly ConfigFolder _config = ConfigFolder.Default();
+    SetupSettings _setup = new();
+    bool _ready;
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        Directory.CreateDirectory(_config.Path);
+        _setup = SetupSettings.Load(_config);
+        if (_setup.RetroBatFolder.Length == 0)
+        {
+            _setup.RetroBatFolder = RetroBatGames.Find();
+            if (_setup.RetroBatFolder.Length > 0) _setup.Save(_config);
+        }
+
+        BoardColumn.ItemsSource = Enum.GetValues<BoardKind>();
+        var kinds = new[] { BoardKind.UltimateIo, BoardKind.PacLed64, BoardKind.NanoLed };
+        NewBoard.ItemsSource = kinds.Select(k => new BoardChoice(k, 1, UltimarcProtocol.DisplayName(k))).ToList();
+        NewBoard.SelectedIndex = 0;
+        NewBoardId.ItemsSource = Enumerable.Range(1, 4).ToList();
+        NewBoardId.SelectedIndex = 0;
+
+        LiveBox.IsChecked = _setup.LiveOnCabinet;
+        AutoUpdateBox.IsChecked = _setup.CheckForUpdates;
+        RetroBatBox.Text = _setup.RetroBatFolder;
+        SettingsBox.Text = _config.Path;
+        LogBox.Text = LogPath;
+        AboutVersion.Text = $"Version {AppInfo.VersionWithStage}";
+        AboutAuthors.Text = $"Made by {AppInfo.Author}, {AppInfo.YearMade}.";
+        FooterRight.Text = "Settings: " + _config.Path;
+
+        Loaded += (_, _) => Start();
+    }
+
+    static string LogPath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BatLedLights", "lights.log");
+
+    async void Start()
+    {
+        LoadCabinet();
+        RefreshBoards();
+        BuildPalettes();
+        LoadSystems();
+        LoadAnimations();
+        LoadWhen();
+        LoadColours();
+        _ready = true;
+
+        if (_setup.CheckForUpdates) await CheckForUpdates(quiet: true);
+    }
+
+    void Saved(string what) => FooterText.Text = $"Saved {what} at {DateTime.Now:HH:mm:ss}.";
+
+    void Problem(string message) => MessageBox.Show(this, message, "BatLedLights Setup", MessageBoxButton.OK, MessageBoxImage.Warning);
+
+    /// <summary>Sends a command to the lighting in the background. Quietly does nothing if it can't be started.</summary>
+    void Send(params string[] args)
+    {
+        if (!EngineLink.Send(args))
+            FooterText.Text = "Couldn't reach BatLedLights.exe. Keep it in the same folder as this window.";
+    }
+
+    T? Safe<T>(Func<T> read, string what) where T : class
+    {
+        try { return read(); }
+        catch (InvalidDataException ex) { Problem($"{what} couldn't be read, so it was left alone.\n\n{ex.Message}"); return null; }
+    }
+
+    // ================================================================== cabinet
+
+    Cabinet _cabinet = new();
+    readonly ObservableCollection<WiringRow> _rows = new();
+    List<PlayerRowVm> _playerRows = new();
+
+    void LoadCabinet()
+    {
+        _cabinet = Safe(() => _config.Cabinet, "cabinet.json") ?? new Cabinet();
+        _rows.Clear();
+        foreach (var b in _cabinet.Buttons) _rows.Add(WiringRow.From(b));
+        WiringGrid.ItemsSource = _rows;
+
+        var players = _cabinet.Players();
+        if (players.Count == 0) players = new() { (6, true, true), (6, true, true) };
+        _playerRows = players.Select((p, i) => new PlayerRowVm { Title = $"Player {i + 1}", Buttons = p.Buttons, Start = p.Start, Coin = p.Coin }).ToList();
+        PlayersSlider.Value = _playerRows.Count;
+        PlayersValue.Text = _playerRows.Count.ToString();
+        PlayerRows.ItemsSource = _playerRows.ToList();
+        var menu = _cabinet.MenuButtons();
+        if (menu.Count > 0) MenuNames.Text = string.Join(", ", menu);
+
+        var first = _cabinet.Buttons.FirstOrDefault();
+        if (first != null)
+        {
+            NewBoard.SelectedItem = ((List<BoardChoice>)NewBoard.ItemsSource).FirstOrDefault(c => c.Kind == first.Board);
+            NewBoardId.SelectedItem = first.BoardId;
+        }
+        ShowWiringProblems();
+    }
+
+    void PlayersSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (PlayerRows == null) return;
+        int n = (int)PlayersSlider.Value;
+        PlayersValue.Text = n.ToString();
+        while (_playerRows.Count < n)
+        {
+            var copy = _playerRows.LastOrDefault();
+            _playerRows.Add(new PlayerRowVm { Title = $"Player {_playerRows.Count + 1}", Buttons = copy?.Buttons ?? 6, Start = copy?.Start ?? true, Coin = copy?.Coin ?? true });
+        }
+        if (_playerRows.Count > n) _playerRows.RemoveRange(n, _playerRows.Count - n);
+        PlayerRows.ItemsSource = _playerRows.ToList();
+    }
+
+    void MakeButtons_Click(object sender, RoutedEventArgs e)
+    {
+        CommitGrid();
+        var names = ButtonNames.For(_playerRows.Select(p => (p.Buttons, p.Start, p.Coin)),
+            MenuNames.Text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        var board = (NewBoard.SelectedItem as BoardChoice)?.Kind ?? BoardKind.UltimateIo;
+        int id = NewBoardId.SelectedItem is int i ? i : 1;
+
+        var current = BuildCabinet();
+        var dropped = current.Buttons.Where(b => !names.Contains(b.Name, StringComparer.OrdinalIgnoreCase)).Select(b => b.Name).ToList();
+        if (dropped.Count > 0 &&
+            MessageBox.Show(this, $"These buttons aren't in the new list and will be removed:\n\n{string.Join(", ", dropped)}\n\nCarry on?",
+                "BatLedLights Setup", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+            return;
+
+        var (cabinet, skipped) = Cabinet.Rebuild(current, names, board, id);
+        _rows.Clear();
+        foreach (var b in cabinet.Buttons) _rows.Add(WiringRow.From(b));
+        SaveWiring();
+        if (skipped.Count > 0)
+            Problem($"There weren't enough free ports on the {UltimarcProtocol.DisplayName(board)} for: {string.Join(", ", skipped)}.\n\nAdd them by hand on another board.");
+    }
+
+    Cabinet BuildCabinet() => new() { Buttons = _rows.Select(r => r.ToWiring()).Where(b => b.Name.Length > 0).ToList() };
+
+    /// <summary>Finishes any cell being edited, so its value is in the rows.</summary>
+    void CommitGrid()
+    {
+        WiringGrid.CommitEdit(DataGridEditingUnit.Cell, true);
+        WiringGrid.CommitEdit(DataGridEditingUnit.Row, true);
+    }
+
+    void WiringGrid_CellEditEnding(object? sender, DataGridCellEditEndingEventArgs e)
+    {
+        if (e.EditAction == DataGridEditAction.Commit)
+            Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(SaveWiring));
+    }
+
+    void SaveWiring()
+    {
+        _cabinet = BuildCabinet();
+        _config.Write(_config.CabinetFile, _cabinet);
+        Saved("the wiring");
+        ShowWiringProblems();
+        DrawGamePanel();
+        DrawAnimPanel();
+    }
+
+    void ShowWiringProblems()
+    {
+        var problems = _cabinet.Problems();
+        WiringProblems.Text = _cabinet.Buttons.Count == 0
+            ? "No buttons yet. Fill in Your panel and press Make the button list."
+            : string.Join("\n", problems.Take(8)) + (problems.Count > 8 ? $"\n...and {problems.Count - 8} more." : "");
+    }
+
+    void TestColour_Click(object sender, RoutedEventArgs e)
+    {
+        CommitGrid();
+        if (WiringGrid.SelectedItem is not WiringRow row || row.Name.Trim().Length == 0)
+        {
+            FooterText.Text = "Pick a button in the wiring list first.";
+            return;
+        }
+        SaveWiring();
+        Send("set", $"{row.Name.Trim()}={(sender as Button)?.Tag}");
+    }
+
+    void AllOff_Click(object sender, RoutedEventArgs e) => Send("off");
+
+    void RefreshBoards_Click(object sender, RoutedEventArgs e) => RefreshBoards();
+
+    void RefreshBoards()
+    {
+        List<(BoardKind Kind, int Id, HidInterface? Commands, HidInterface? Bulk)> found;
+        try { found = BoardFinder.Match(HidDevices.List()); }
+        catch (Exception ex) { found = new(); BoardsText.Text = "Couldn't look for boards: " + ex.Message; }
+
+        var choices = found.Select(f => new BoardChoice(f.Kind, f.Id, $"{UltimarcProtocol.DisplayName(f.Kind)} #{f.Id}")).ToList();
+        if (found.Count == 0)
+        {
+            BoardsText.Text = "None found. You can still set everything up here and try it on the cabinet later.";
+            StatusText.Text = "No LED board plugged in";
+            choices = new[] { BoardKind.UltimateIo, BoardKind.PacLed64, BoardKind.NanoLed }
+                .Select(k => new BoardChoice(k, 1, $"{UltimarcProtocol.DisplayName(k)} #1")).ToList();
+        }
+        else
+        {
+            BoardsText.Text = string.Join("\n", choices.Select(c => c.Name));
+            StatusText.Text = choices.Count == 1 ? choices[0].Name + " found" : $"{choices.Count} LED boards found";
+        }
+        FindBoard.ItemsSource = choices;
+        FindBoard.SelectedIndex = 0;
+    }
+
+    (BoardChoice Board, int Port)? FindTarget()
+    {
+        if (FindBoard.SelectedItem is not BoardChoice b) return null;
+        if (!int.TryParse(FindPort.Text.Trim(), out var port) || port < 1) port = 1;
+        port = Math.Min(port, UltimarcProtocol.LedCount(b.Kind));
+        FindPort.Text = port.ToString();
+        return (b, port);
+    }
+
+    void LightPort_Click(object sender, RoutedEventArgs e)
+    {
+        if (FindTarget() is not { } t) return;
+        Send("port", t.Board.Kind.ToString(), t.Board.Id.ToString(), t.Port.ToString());
+        FooterText.Text = $"Port {t.Port} on {t.Board.Name} is lit. Which button lit up, and in which colour?";
+    }
+
+    void NextPort_Click(object sender, RoutedEventArgs e)
+    {
+        if (FindTarget() is not { } t) return;
+        int next = t.Port >= UltimarcProtocol.LedCount(t.Board.Kind) ? 1 : t.Port + 1;
+        FindPort.Text = next.ToString();
+        LightPort_Click(sender, e);
+    }
+
+    void AddButton_Click(object sender, RoutedEventArgs e)
+    {
+        CommitGrid();
+        var t = FindTarget();
+        var row = new WiringRow { Name = "NEW" + (_rows.Count + 1) };
+        if (t is { } target)
+        {
+            row.Board = target.Board.Kind;
+            row.BoardId = target.Board.Id.ToString();
+            row.Red = target.Port.ToString();
+            row.Green = (target.Port + 1).ToString();
+            row.Blue = (target.Port + 2).ToString();
+        }
+        _rows.Add(row);
+        WiringGrid.SelectedItem = row;
+        WiringGrid.ScrollIntoView(row);
+        SaveWiring();
+    }
+
+    void RemoveButton_Click(object sender, RoutedEventArgs e)
+    {
+        CommitGrid();
+        if (WiringGrid.SelectedItem is WiringRow row)
+        {
+            _rows.Remove(row);
+            SaveWiring();
+        }
+    }
+
+    // ================================================================== panel pictures and palettes
+
+    string _gamesColour = "Red";
+    string _animColour = "Red";
+
+    void BuildPalettes()
+    {
+        var palette = _config.Palette;
+        Fill(GamesPalette, "games", _gamesColour, c => _gamesColour = c);
+        Fill(AnimPalette, "anim", _animColour, c => _animColour = c);
+
+        void Fill(WrapPanel panel, string group, string selected, Action<string> pick)
+        {
+            panel.Children.Clear();
+            foreach (var name in palette.Names.Where(n => !n.Equals("Black", StringComparison.OrdinalIgnoreCase)))
+            {
+                var rb = new RadioButton
+                {
+                    Content = name,
+                    GroupName = group,
+                    Style = (Style)FindResource("SwatchButton"),
+                    Tag = CabButtonVm.BrushOf(palette.Parse(name) ?? Rgb.Off),
+                    IsChecked = name.Equals(selected, StringComparison.OrdinalIgnoreCase),
+                };
+                rb.Checked += (_, _) => pick(name);
+                panel.Children.Add(rb);
+            }
+        }
+
+        var names = palette.Names.Where(n => !n.Equals("Black", StringComparison.OrdinalIgnoreCase)).ToList();
+        _fillingFrame = true;
+        FrameAll.ItemsSource = names;
+        _fillingFrame = false;
+        ShowFrame();
+    }
+
+    /// <summary>Draws the cabinet's buttons into a menu strip and player areas, each in the colour it is given.</summary>
+    void DrawPanel(string panel, ItemsControl menu, Border strip, ItemsControl players,
+        IReadOnlyDictionary<string, string> named, Palette palette)
+    {
+        var pic = PanelLayout.For(_cabinet);
+        CabButtonVm Vm(string name, double size)
+        {
+            named.TryGetValue(name, out var colourName);
+            var rgb = palette.Parse(colourName);
+            return CabButtonVm.Make(panel, name, rgb, colourName ?? "", size);
+        }
+
+        menu.ItemsSource = pic.Menu.Select(n => Vm(n, 42)).ToList();
+        strip.Visibility = pic.Menu.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        players.Tag = pic.Players.Count <= 1 ? 1 : 2;
+        players.ItemsSource = pic.Players.Select(p => new PlayerVm
+        {
+            Title = $"PLAYER {p.Player}",
+            StartCoin = p.StartCoin.Select(n => Vm(n, 40)).ToList(),
+            Buttons = p.Buttons.Select(n => n == null ? CabButtonVm.Gap(56) : Vm(n, 56)).ToList(),
+            Columns = p.Columns,
+        }).ToList();
+    }
+
+    void CabButton_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is not CabButtonVm vm || vm.Name.Length == 0) return;
+        if (vm.Panel == "games") PaintGameButton(vm.Name, _gamesColour);
+        else if (vm.Panel == "anim") PaintFrameButton(vm.Name, _animColour);
+    }
+
+    void CabButton_RightClick(object sender, MouseButtonEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is not CabButtonVm vm || vm.Name.Length == 0) return;
+        if (vm.Panel == "games") PaintGameButton(vm.Name, null);
+        else if (vm.Panel == "anim") PaintFrameButton(vm.Name, null);
+        e.Handled = true;
+    }
+
+    // ================================================================== games
+
+    SystemColours? _system;
+    string _systemKey = "";
+    string? _game;
+    List<GameEntry> _games = new();
+
+    void LoadSystems()
+    {
+        var keep = (SystemsBox.SelectedItem as SystemChoice)?.Key;
+        var keys = RetroBatGames.Systems(_setup.RetroBatFolder)
+            .Concat(_config.SystemFileNames.Where(n => !n.Equals(ConfigFolder.AllSystems, StringComparison.OrdinalIgnoreCase)))
+            .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(k => k, StringComparer.OrdinalIgnoreCase);
+        var list = new List<SystemChoice> { new(ConfigFolder.AllSystems, "Every system (used when a system has no colours of its own)") };
+        list.AddRange(keys.Select(k => new SystemChoice(k, k)));
+        SystemsBox.ItemsSource = list;
+        SystemsBox.SelectedItem = list.FirstOrDefault(s => s.Key.Equals(keep ?? "", StringComparison.OrdinalIgnoreCase)) ?? (list.Count > 1 ? list[1] : list[0]);
+        GamesNote.Text = _setup.RetroBatFolder.Length == 0
+            ? "RetroBat wasn't found, so only systems you've already coloured are listed. Choose its folder on the About tab."
+            : "";
+    }
+
+    void SystemsBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (SystemsBox.SelectedItem is not SystemChoice s) return;
+        _systemKey = s.Key;
+        _system = Safe(() => _config.ColoursFor(s.Key), s.Key + ".json") ?? new SystemColours();
+        _games = s.Key == ConfigFolder.AllSystems ? new() : RetroBatGames.Games(_setup.RetroBatFolder, s.Key);
+        foreach (var own in _system.Games.Keys.Where(k => !_games.Any(g => g.Rom.Equals(k, StringComparison.OrdinalIgnoreCase))).ToList())
+            _games.Add(new GameEntry(own, own));
+        _game = null;
+        FillGames();
+    }
+
+    void GameSearch_TextChanged(object sender, TextChangedEventArgs e) => FillGames();
+
+    void FillGames()
+    {
+        if (_system == null) return;
+        var search = GameSearch.Text.Trim();
+        var items = new List<GameItem> { new() { Rom = null, Title = "System default", Weight = FontWeights.SemiBold, Mark = "all games" } };
+        items.AddRange(_games
+            .Where(g => search.Length == 0 || g.Title.Contains(search, StringComparison.OrdinalIgnoreCase) || g.Rom.Contains(search, StringComparison.OrdinalIgnoreCase))
+            .Select(g => new GameItem { Rom = g.Rom, Title = g.Title, Mark = ColourEditing.HasOwn(_system, g.Rom) ? "own colours" : "" }));
+        GamesList.ItemsSource = items;
+        GamesList.SelectedItem = items.FirstOrDefault(i => string.Equals(i.Rom, _game, StringComparison.OrdinalIgnoreCase)) ?? items[0];
+    }
+
+    void GamesList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (GamesList.SelectedItem is not GameItem g) return;
+        _game = g.Rom;
+        DrawGamePanel();
+        ShowOnCabinet();
+    }
+
+    IReadOnlyDictionary<string, string> GameShows()
+    {
+        if (_system == null) return new Dictionary<string, string>();
+        var fallback = _systemKey == ConfigFolder.AllSystems ? null : Safe(() => _config.ColoursFor(ConfigFolder.AllSystems), "_all.json");
+        return ColourEditing.Shown(_system, _game, fallback);
+    }
+
+    void DrawGamePanel()
+    {
+        if (!IsLoaded || _system == null) return;
+        GamesEmpty.Visibility = _cabinet.Buttons.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        DrawPanel("games", GamesMenu, GamesMenuStrip, GamesPlayers, GameShows(), _config.Palette);
+
+        var title = _games.FirstOrDefault(x => x.Rom.Equals(_game ?? "", StringComparison.OrdinalIgnoreCase))?.Title ?? _game;
+        bool all = _systemKey == ConfigFolder.AllSystems;
+        if (_game == null)
+        {
+            GameTitle.Text = all ? "Every system: default" : $"{_systemKey}: default for every game";
+            GameWhere.Text = all
+                ? "Used for games on systems that have no colours of their own."
+                : "Games without colours of their own use these." + (_system.Default.Count == 0 ? " None yet, so they use the colours for every system." : "");
+            UseDefaultButton.IsEnabled = false;
+        }
+        else
+        {
+            bool own = ColourEditing.HasOwn(_system, _game);
+            GameTitle.Text = $"{title}";
+            GameWhere.Text = own ? $"{_game} has its own colours." : $"{_game} uses the system default. Painting a button gives it colours of its own.";
+            UseDefaultButton.IsEnabled = own;
+        }
+    }
+
+    void PaintGameButton(string button, string? colour)
+    {
+        if (_system == null) return;
+        bool hadOwn = ColourEditing.HasOwn(_system, _game);
+        if (colour != null && colour.Equals("Off", StringComparison.OrdinalIgnoreCase)) colour = null;
+        ColourEditing.Set(_system, _game, button, colour);
+        SaveSystem();
+        if (!hadOwn && _game != null) FillGames();
+        DrawGamePanel();
+        ShowOnCabinet();
+    }
+
+    void SaveSystem()
+    {
+        if (_system == null || _systemKey.Length == 0) return;
+        _config.Write(_config.SystemFile(_systemKey), _system);
+        Saved(_systemKey == ConfigFolder.AllSystems ? "the colours for every system" : $"{_systemKey} colours");
+    }
+
+    void UseDefault_Click(object sender, RoutedEventArgs e)
+    {
+        if (_system == null || _game == null) return;
+        ColourEditing.UseDefault(_system, _game);
+        SaveSystem();
+        FillGames();
+        DrawGamePanel();
+        ShowOnCabinet();
+    }
+
+    void PaintAll_Click(object sender, RoutedEventArgs e)
+    {
+        if (_system == null) return;
+        foreach (var b in _cabinet.Buttons) ColourEditing.Set(_system, _game, b.Name, _gamesColour.Equals("Off", StringComparison.OrdinalIgnoreCase) ? null : _gamesColour);
+        SaveSystem();
+        FillGames();
+        DrawGamePanel();
+        ShowOnCabinet();
+    }
+
+    void GameAllOff_Click(object sender, RoutedEventArgs e)
+    {
+        if (_system == null) return;
+        foreach (var b in _cabinet.Buttons) ColourEditing.Set(_system, _game, b.Name, null);
+        SaveSystem();
+        FillGames();
+        DrawGamePanel();
+        ShowOnCabinet();
+    }
+
+    void LiveBox_Click(object sender, RoutedEventArgs e)
+    {
+        _setup.LiveOnCabinet = LiveBox.IsChecked == true;
+        _setup.Save(_config);
+        if (_setup.LiveOnCabinet) ShowOnCabinet(); else Send("off");
+    }
+
+    void ShowOnCabinet()
+    {
+        if (!_ready || LiveBox.IsChecked != true || Tabs.SelectedIndex != 1) return;
+        var palette = _config.Palette;
+        var colours = new Dictionary<string, Rgb>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (button, name) in GameShows())
+            if (palette.Parse(name) is { } c) colours[button] = c;
+        Send(EngineLink.SetArgs(colours));
+    }
+
+    // ================================================================== animations
+
+    Animation? _anim;
+    string _animName = "";
+    bool _fillingFrame;
+    DispatcherTimer? _playTimer;
+    int _playFrame;
+
+    AnimationFrame? Frame => _anim != null && FrameList.SelectedIndex >= 0 && FrameList.SelectedIndex < _anim.Frames.Count
+        ? _anim.Frames[FrameList.SelectedIndex] : null;
+
+    void LoadAnimations(string? select = null)
+    {
+        var names = _config.AnimationNames.ToList();
+        AnimList.ItemsSource = names;
+        AnimList.SelectedItem = names.FirstOrDefault(n => n.Equals(select ?? _animName, StringComparison.OrdinalIgnoreCase)) ?? names.FirstOrDefault();
+        if (names.Count == 0) { _anim = null; _animName = ""; FillFrames(); }
+        if (_ready) LoadWhen();
+    }
+
+    void AnimList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        StopPlaying();
+        if (AnimList.SelectedItem is not string name) return;
+        _animName = name;
+        _anim = Safe(() => _config.Animation(name), name + ".json") ?? new Animation();
+        AnimTitle.Text = name;
+        AnimLoop.IsChecked = _anim.Loop;
+        FillFrames(0);
+    }
+
+    void FillFrames(int select = -1)
+    {
+        var palette = _config.Palette;
+        if (_anim == null) { FrameList.ItemsSource = null; DrawAnimPanel(); return; }
+        FrameList.ItemsSource = _anim.Frames.Select((f, i) =>
+        {
+            var start = string.IsNullOrWhiteSpace(f.All) ? "off" : f.All;
+            var extra = f.Buttons.Count == 0 ? "" : $", {f.Buttons.Count} button{(f.Buttons.Count == 1 ? "" : "s")}";
+            return $"{i + 1}.  {f.Ms} ms  {start}{extra}";
+        }).ToList();
+        if (_anim.Frames.Count > 0) FrameList.SelectedIndex = Math.Clamp(select < 0 ? 0 : select, 0, _anim.Frames.Count - 1);
+        else ShowFrame();
+    }
+
+    void FrameList_SelectionChanged(object sender, SelectionChangedEventArgs e) => ShowFrame();
+
+    void ShowFrame()
+    {
+        if (FrameMs == null) return;
+        _fillingFrame = true;
+        var f = Frame;
+        FrameMs.Text = f?.Ms.ToString() ?? "";
+        FrameAll.SelectedItem = f == null ? null
+            : (FrameAll.ItemsSource as IEnumerable<string>)?.FirstOrDefault(n => n.Equals(string.IsNullOrWhiteSpace(f.All) ? "Off" : f.All, StringComparison.OrdinalIgnoreCase));
+        _fillingFrame = false;
+        DrawAnimPanel();
+    }
+
+    void DrawAnimPanel(AnimationFrame? frame = null)
+    {
+        if (!IsLoaded) return;
+        frame ??= Frame;
+        var named = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (frame != null)
+        {
+            foreach (var b in _cabinet.Buttons) named[b.Name] = string.IsNullOrWhiteSpace(frame.All) ? "Off" : frame.All!;
+            foreach (var (k, v) in frame.Buttons) named[k] = v;
+        }
+        DrawPanel("anim", AnimMenu, AnimMenuStrip, AnimPlayers, named, _config.Palette);
+    }
+
+    void SaveAnim()
+    {
+        if (_anim == null || _animName.Length == 0) return;
+        _config.Write(_config.AnimationFile(_animName), _anim);
+        Saved($"the {_animName} animation");
+    }
+
+    void PaintFrameButton(string button, string? colour)
+    {
+        var f = Frame;
+        if (f == null) return;
+        if (colour == null) f.Buttons.Remove(button);
+        else f.Buttons[button] = colour;
+        SaveAnim();
+        FillFrames(FrameList.SelectedIndex);
+    }
+
+    void AnimLoop_Click(object sender, RoutedEventArgs e)
+    {
+        if (_anim == null) return;
+        _anim.Loop = AnimLoop.IsChecked == true;
+        SaveAnim();
+    }
+
+    void FrameMs_LostFocus(object sender, RoutedEventArgs e)
+    {
+        var f = Frame;
+        if (f == null || _fillingFrame) return;
+        if (int.TryParse(FrameMs.Text.Trim(), out var ms) && ms >= 10 && ms <= 60000 && ms != f.Ms)
+        {
+            f.Ms = ms;
+            SaveAnim();
+            FillFrames(FrameList.SelectedIndex);
+        }
+        else FrameMs.Text = f.Ms.ToString();
+    }
+
+    void FrameAll_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        var f = Frame;
+        if (f == null || _fillingFrame || FrameAll.SelectedItem is not string name) return;
+        f.All = name.Equals("Off", StringComparison.OrdinalIgnoreCase) ? null : name;
+        SaveAnim();
+        FillFrames(FrameList.SelectedIndex);
+    }
+
+    void AddFrame_Click(object sender, RoutedEventArgs e)
+    {
+        if (_anim == null) return;
+        int at = FrameList.SelectedIndex + 1;
+        _anim.Frames.Insert(Math.Clamp(at, 0, _anim.Frames.Count), new AnimationFrame { Ms = Frame?.Ms ?? 300 });
+        SaveAnim();
+        FillFrames(at);
+    }
+
+    void CopyFrame_Click(object sender, RoutedEventArgs e)
+    {
+        var f = Frame;
+        if (_anim == null || f == null) return;
+        var copy = new AnimationFrame { Ms = f.Ms, All = f.All, Buttons = new Dictionary<string, string>(f.Buttons) };
+        int at = FrameList.SelectedIndex + 1;
+        _anim.Frames.Insert(at, copy);
+        SaveAnim();
+        FillFrames(at);
+    }
+
+    void DeleteFrame_Click(object sender, RoutedEventArgs e)
+    {
+        if (_anim == null || Frame == null) return;
+        int at = FrameList.SelectedIndex;
+        _anim.Frames.RemoveAt(at);
+        SaveAnim();
+        FillFrames(Math.Max(0, at - 1));
+    }
+
+    void FrameUp_Click(object sender, RoutedEventArgs e) => MoveFrame(-1);
+    void FrameDown_Click(object sender, RoutedEventArgs e) => MoveFrame(1);
+
+    void MoveFrame(int by)
+    {
+        if (_anim == null || Frame == null) return;
+        int from = FrameList.SelectedIndex, to = from + by;
+        if (to < 0 || to >= _anim.Frames.Count) return;
+        (_anim.Frames[from], _anim.Frames[to]) = (_anim.Frames[to], _anim.Frames[from]);
+        SaveAnim();
+        FillFrames(to);
+    }
+
+    string? NewName()
+    {
+        var name = NewAnimName.Text.Trim();
+        if (!ConfigFolder.IsSafeName(name)) { Problem("Type a name for the animation first (letters, numbers and spaces)."); return null; }
+        if (_config.AnimationNames.Any(n => n.Equals(name, StringComparison.OrdinalIgnoreCase))) { Problem($"There's already an animation called {name}."); return null; }
+        return name;
+    }
+
+    void NewAnim_Click(object sender, RoutedEventArgs e)
+    {
+        if (NewName() is not { } name) return;
+        var anim = new Animation
+        {
+            Loop = true,
+            Frames = { new AnimationFrame { Ms = 400, All = "Blue" }, new AnimationFrame { Ms = 400, All = "Purple" } },
+        };
+        _config.Write(_config.AnimationFile(name), anim);
+        NewAnimName.Text = "";
+        LoadAnimations(name);
+    }
+
+    void CopyAnim_Click(object sender, RoutedEventArgs e)
+    {
+        if (_anim == null) return;
+        if (NewName() is not { } name) return;
+        _config.Write(_config.AnimationFile(name), _anim);
+        NewAnimName.Text = "";
+        LoadAnimations(name);
+    }
+
+    void DeleteAnim_Click(object sender, RoutedEventArgs e)
+    {
+        if (_animName.Length == 0) return;
+        if (MessageBox.Show(this, $"Delete the {_animName} animation?", "BatLedLights Setup",
+                MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        StopPlaying();
+        try { File.Delete(_config.AnimationFile(_animName)); }
+        catch (IOException ex) { Problem("Couldn't delete it: " + ex.Message); return; }
+        _animName = "";
+        LoadAnimations();
+    }
+
+    void PlayHere_Click(object sender, RoutedEventArgs e)
+    {
+        if (_playTimer != null) { StopPlaying(); return; }
+        if (_anim == null || _anim.Frames.Count == 0) return;
+        _playFrame = 0;
+        _playTimer = new DispatcherTimer();
+        _playTimer.Tick += (_, _) =>
+        {
+            if (_anim == null || _anim.Frames.Count == 0) { StopPlaying(); return; }
+            if (_playFrame >= _anim.Frames.Count)
+            {
+                if (!_anim.Loop) { StopPlaying(); return; }
+                _playFrame = 0;
+            }
+            var f = _anim.Frames[_playFrame++];
+            DrawAnimPanel(f);
+            _playTimer!.Interval = TimeSpan.FromMilliseconds(Math.Max(f.Ms, 10));
+        };
+        _playTimer.Interval = TimeSpan.FromMilliseconds(1);
+        _playTimer.Start();
+        PlayHereButton.Content = "Stop here";
+    }
+
+    void StopPlaying()
+    {
+        _playTimer?.Stop();
+        _playTimer = null;
+        if (PlayHereButton != null) PlayHereButton.Content = "Play here";
+        DrawAnimPanel();
+    }
+
+    void PlayCabinet_Click(object sender, RoutedEventArgs e)
+    {
+        if (_animName.Length == 0) return;
+        SaveAnim();
+        Send("animation", _animName);
+    }
+
+    void StopAnim_Click(object sender, RoutedEventArgs e)
+    {
+        StopPlaying();
+        Send("off");
+    }
+
+    // ================================================================== when things happen
+
+    sealed record EventRow(string Label, string Note, Func<EventAnimations, string> Get, Action<EventAnimations, string> Set);
+
+    static readonly EventRow[] Events =
+    {
+        new("RetroBat opens", "plays once", a => a.FrontEndStart, (a, v) => a.FrontEndStart = v),
+        new("In the menus", "keeps playing", a => a.FrontEnd, (a, v) => a.FrontEnd = v),
+        new("Landing on a game", "plays once, then the game's colours", a => a.GameSelected, (a, v) => a.GameSelected = v),
+        new("A game starts", "plays once, then the game's colours", a => a.GameStart, (a, v) => a.GameStart = v),
+        new("While a game runs", "instead of the game's colours", a => a.GamePlaying, (a, v) => a.GamePlaying = v),
+        new("Screen saver", "keeps playing", a => a.ScreenSaver, (a, v) => a.ScreenSaver = v),
+        new("RetroBat closes", "plays once, then off", a => a.FrontEndQuit, (a, v) => a.FrontEndQuit = v),
+    };
+
+    const string None = "(none)";
+    bool _fillingWhen;
+
+    void LoadWhen()
+    {
+        var settings = Safe(() => _config.Settings, "settings.json") ?? new LightsSettings();
+        _fillingWhen = true;
+        EventsGrid.Children.Clear();
+        EventsGrid.RowDefinitions.Clear();
+        var choices = new[] { None }.Concat(_config.AnimationNames).ToList();
+        for (int i = 0; i < Events.Length; i++)
+        {
+            var ev = Events[i];
+            EventsGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var label = new StackPanel { Margin = new Thickness(0, 4, 12, 4) };
+            label.Children.Add(new TextBlock { Text = ev.Label });
+            label.Children.Add(new TextBlock { Text = ev.Note, Style = (Style)FindResource("Muted") });
+            Grid.SetRow(label, i);
+            EventsGrid.Children.Add(label);
+
+            var current = ev.Get(settings.Animations);
+            var box = new ComboBox { ItemsSource = choices, Margin = new Thickness(0, 4, 0, 4), VerticalAlignment = VerticalAlignment.Center };
+            box.SelectedItem = choices.FirstOrDefault(c => c.Equals(current, StringComparison.OrdinalIgnoreCase)) ?? None;
+            box.SelectionChanged += (_, _) =>
+            {
+                if (_fillingWhen || box.SelectedItem is not string pick) return;
+                var s = Safe(() => _config.Settings, "settings.json");
+                if (s == null) return;
+                ev.Set(s.Animations, pick == None ? "" : pick);
+                _config.Write(_config.SettingsFile, s);
+                Saved("when animations play");
+            };
+            Grid.SetRow(box, i);
+            Grid.SetColumn(box, 1);
+            EventsGrid.Children.Add(box);
+        }
+
+        BrowseLight.IsChecked = settings.Browse.LightGames;
+        DelaySlider.Value = settings.Browse.DelayMs;
+        ShowForSlider.Value = settings.Browse.ShowForSeconds;
+        BrightnessSlider.Value = settings.Brightness;
+        ShowWhenValues();
+        _fillingWhen = false;
+    }
+
+    void ShowWhenValues()
+    {
+        DelayValue.Text = DelaySlider.Value == 0 ? "no wait" : $"{DelaySlider.Value / 1000:0.##} seconds";
+        ShowForValue.Text = ShowForSlider.Value == 0 ? "until I move" : ShowForSlider.Value == 1 ? "1 second" : $"{ShowForSlider.Value:0} seconds";
+        BrightnessValue.Text = $"{BrightnessSlider.Value:0}%";
+    }
+
+    void Browse_Changed(object sender, RoutedEventArgs e)
+    {
+        if (DelayValue == null || BrightnessValue == null) return;
+        ShowWhenValues();
+        if (_fillingWhen || !_ready) return;
+        var s = Safe(() => _config.Settings, "settings.json");
+        if (s == null) return;
+        s.Browse.LightGames = BrowseLight.IsChecked == true;
+        s.Browse.DelayMs = (int)DelaySlider.Value;
+        s.Browse.ShowForSeconds = (int)ShowForSlider.Value;
+        s.Brightness = (int)BrightnessSlider.Value;
+        _config.Write(_config.SettingsFile, s);
+        Saved("the settings");
+    }
+
+    // ================================================================== colours
+
+    bool _fillingColour;
+
+    void LoadColours(string? select = null)
+    {
+        var user = Safe(() => _config.UserColours, "colours.json") ?? new Dictionary<string, string>();
+        var items = new List<ColourItem>();
+        foreach (var (name, value) in user.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase))
+            if (Palette.ParseValue(value) is { } c) items.Add(new ColourItem { Name = name, Value = c, IsUser = true, Note = "yours" });
+        foreach (var (name, c) in Palette.BuiltIn.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase))
+            if (!user.ContainsKey(name)) items.Add(new ColourItem { Name = name, Value = c, Note = "built in" });
+        ColourList.ItemsSource = items;
+        ColourList.SelectedItem = items.FirstOrDefault(i => i.Name.Equals(select ?? "", StringComparison.OrdinalIgnoreCase)) ?? items.FirstOrDefault();
+    }
+
+    void ColourList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (ColourList.SelectedItem is not ColourItem item) return;
+        _fillingColour = true;
+        ColourName.Text = item.Name;
+        RSlider.Value = item.Value.R;
+        GSlider.Value = item.Value.G;
+        BSlider.Value = item.Value.B;
+        _fillingColour = false;
+        ShowColour();
+        DeleteColourButton.IsEnabled = item.IsUser;
+    }
+
+    Rgb SliderColour => new((byte)RSlider.Value, (byte)GSlider.Value, (byte)BSlider.Value);
+
+    void ColourSlider_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (ColourPreview == null || HexBox == null) return;
+        ShowColour();
+    }
+
+    void ShowColour()
+    {
+        var c = SliderColour;
+        ColourPreview.Fill = CabButtonVm.BrushOf(c);
+        RValue.Text = c.R.ToString();
+        GValue.Text = c.G.ToString();
+        BValue.Text = c.B.ToString();
+        if (!HexBox.IsKeyboardFocused) HexBox.Text = c.ToString();
+    }
+
+    void HexBox_LostFocus(object sender, RoutedEventArgs e)
+    {
+        var t = HexBox.Text.Trim();
+        if (!t.StartsWith('#')) t = "#" + t;
+        if (Palette.ParseValue(t) is { } c)
+        {
+            RSlider.Value = c.R;
+            GSlider.Value = c.G;
+            BSlider.Value = c.B;
+        }
+        ShowColour();
+    }
+
+    void SaveColour_Click(object sender, RoutedEventArgs e)
+    {
+        var name = ColourName.Text.Trim();
+        if (name.Length == 0 || name.Contains('#') || name.Contains(','))
+        {
+            Problem("Give the colour a name (without # or commas).");
+            return;
+        }
+        var user = Safe(() => _config.UserColours, "colours.json");
+        if (user == null) return;
+        user[name] = SliderColour.ToString();
+        _config.Write(_config.ColoursFile, user);
+        Saved($"the colour {name}");
+        AfterColoursChanged(name);
+    }
+
+    void DeleteColour_Click(object sender, RoutedEventArgs e)
+    {
+        if (ColourList.SelectedItem is not ColourItem { IsUser: true } item) return;
+        var user = Safe(() => _config.UserColours, "colours.json");
+        if (user == null) return;
+        user.Remove(item.Name);
+        _config.Write(_config.ColoursFile, user);
+        Saved("your colours");
+        AfterColoursChanged(null);
+    }
+
+    void AfterColoursChanged(string? select)
+    {
+        LoadColours(select);
+        BuildPalettes();
+        DrawGamePanel();
+    }
+
+    void ShowColour_Click(object sender, RoutedEventArgs e)
+    {
+        var c = SliderColour;
+        Send(new[] { "set" }.Concat(_cabinet.Buttons.Select(b => $"{b.Name}={c}")).ToArray());
+    }
+
+    // ================================================================== tabs, folders, updates
+
+    void Tabs_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (e.Source != Tabs || !_ready) return;
+        if (Tabs.SelectedIndex != 2) StopPlaying();
+        if (Tabs.SelectedIndex == 1) { DrawGamePanel(); ShowOnCabinet(); }
+        if (Tabs.SelectedIndex == 2) DrawAnimPanel();
+    }
+
+    void RetroBatBox_LostFocus(object sender, RoutedEventArgs e) => SetRetroBat(RetroBatBox.Text.Trim());
+
+    void ChooseRetroBat_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new Microsoft.Win32.OpenFolderDialog { Title = "Where is RetroBat?" };
+        if (Directory.Exists(_setup.RetroBatFolder)) dialog.InitialDirectory = _setup.RetroBatFolder;
+        if (dialog.ShowDialog(this) == true) SetRetroBat(dialog.FolderName);
+    }
+
+    void SetRetroBat(string folder)
+    {
+        RetroBatBox.Text = folder;
+        if (folder == _setup.RetroBatFolder) return;
+        if (folder.Length > 0 && !Directory.Exists(RetroBatGames.RomsFolder(folder)))
+            Problem("That folder has no roms folder in it. Pick the main RetroBat folder (the one with RetroBat.exe).");
+        _setup.RetroBatFolder = folder;
+        _setup.Save(_config);
+        LoadSystems();
+    }
+
+    static void Open(string path)
+    {
+        try { Process.Start(new ProcessStartInfo(path) { UseShellExecute = true })?.Dispose(); }
+        catch (Exception) { /* nothing to open it with */ }
+    }
+
+    void OpenSettings_Click(object sender, RoutedEventArgs e) => Open(_config.Path);
+
+    void OpenLog_Click(object sender, RoutedEventArgs e)
+    {
+        if (File.Exists(LogPath)) Open(LogPath);
+        else Problem("There's no log yet. It starts when the lights run for the first time.");
+    }
+
+    void OpenRepo_Click(object sender, RoutedEventArgs e) => Open(AppInfo.RepoUrl);
+
+    async void CheckUpdates_Click(object sender, RoutedEventArgs e) => await CheckForUpdates(quiet: false);
+
+    async System.Threading.Tasks.Task CheckForUpdates(bool quiet)
+    {
+        UpdateText.Text = "Checking...";
+        var (update, problem) = await UpdateCheck.CheckAsync(AppInfo.Version);
+        if (update != null)
+        {
+            UpdateText.Text = $"Version {update.Version} is out.";
+            UpdateButton.Tag = update.Url;
+            UpdateButton.Content = $"Version {update.Version} is out";
+            UpdateButton.Visibility = Visibility.Visible;
+        }
+        else UpdateText.Text = problem ?? $"You have the newest version ({AppInfo.Version}).";
+        if (quiet && update == null) UpdateText.Text = "";
+    }
+
+    void UpdateButton_Click(object sender, RoutedEventArgs e) => Open(UpdateButton.Tag as string ?? AppInfo.ReleasesUrl);
+
+    void AutoUpdateBox_Click(object sender, RoutedEventArgs e)
+    {
+        _setup.CheckForUpdates = AutoUpdateBox.IsChecked == true;
+        _setup.Save(_config);
+    }
+}
