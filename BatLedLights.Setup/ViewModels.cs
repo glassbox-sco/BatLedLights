@@ -90,6 +90,12 @@ public sealed class WiringRow
     public string Green { get; set; } = "";
     public string Blue { get; set; } = "";
     public string White { get; set; } = "";
+    public bool Assigned { get; set; }
+
+    /// <summary>Colours given this button one by one since the window opened, before it's fully assigned.</summary>
+    public List<string> DoneSoFar { get; } = new();
+
+    public string Status => Assigned ? "assigned" : DoneSoFar.Count == 0 ? "" : string.Join(", ", DoneSoFar).ToLowerInvariant() + " done";
 
     static string Port(int p) => p > 0 ? p.ToString() : "";
     static int Num(string s) => int.TryParse(s.Trim(), out var n) && n > 0 ? n : 0;
@@ -97,13 +103,13 @@ public sealed class WiringRow
     public static WiringRow From(ButtonWiring b) => new()
     {
         Name = b.Name, Board = b.Board, BoardId = b.BoardId.ToString(),
-        Red = Port(b.Red), Green = Port(b.Green), Blue = Port(b.Blue), White = Port(b.White),
+        Red = Port(b.Red), Green = Port(b.Green), Blue = Port(b.Blue), White = Port(b.White), Assigned = b.Assigned,
     };
 
     public ButtonWiring ToWiring() => new()
     {
         Name = Name.Trim().ToUpperInvariant(), Board = Board, BoardId = Math.Max(1, Num(BoardId)),
-        Red = Num(Red), Green = Num(Green), Blue = Num(Blue), White = Num(White),
+        Red = Num(Red), Green = Num(Green), Blue = Num(Blue), White = Num(White), Assigned = Assigned,
     };
 }
 

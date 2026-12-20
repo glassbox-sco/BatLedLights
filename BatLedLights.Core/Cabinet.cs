@@ -19,6 +19,8 @@ public sealed class ButtonWiring
     public int Green { get; set; }
     public int Blue { get; set; }
     public int White { get; set; }
+    /// <summary>The user has gone through this button's ports one by one in the setup window.</summary>
+    public bool Assigned { get; set; }
 
     public IEnumerable<int> UsedPorts => new[] { Red, Green, Blue, White }.Where(p => p > 0);
 }
