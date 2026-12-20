@@ -73,6 +73,15 @@
       "white": 0
     },
     {
+      "name": "P1JOY",
+      "board": "UltimateIo",
+      "boardId": 2,
+      "red": 1,
+      "green": 2,
+      "blue": 3,
+      "white": 0
+    },
+    {
       "name": "P2B1",
       "board": "UltimateIo",
       "boardId": 1,
@@ -142,6 +151,15 @@
       "red": 46,
       "green": 47,
       "blue": 48,
+      "white": 0
+    },
+    {
+      "name": "P2JOY",
+      "board": "UltimateIo",
+      "boardId": 2,
+      "red": 4,
+      "green": 5,
+      "blue": 6,
       "white": 0
     },
     {
@@ -235,16 +253,16 @@
       "white": 0
     },
     {
-      "name": "EXIT",
+      "name": "TRACKBALL",
       "board": "UltimateIo",
       "boardId": 1,
-      "red": 79,
-      "green": 80,
-      "blue": 81,
+      "red": 91,
+      "green": 92,
+      "blue": 93,
       "white": 0
     },
     {
-      "name": "SELECT",
+      "name": "EXIT",
       "board": "UltimateIo",
       "boardId": 1,
       "red": 82,
@@ -253,7 +271,7 @@
       "white": 0
     },
     {
-      "name": "PAUSE",
+      "name": "SELECT",
       "board": "UltimateIo",
       "boardId": 1,
       "red": 85,
@@ -262,13 +280,34 @@
       "white": 0
     },
     {
-      "name": "CONFIGURE",
+      "name": "PAUSE",
       "board": "UltimateIo",
       "boardId": 1,
       "red": 88,
       "green": 89,
       "blue": 90,
       "white": 0
+    },
+    {
+      "name": "CONFIGURE",
+      "board": "UltimateIo",
+      "boardId": 1,
+      "red": 91,
+      "green": 92,
+      "blue": 93,
+      "white": 0
+    }
+  ],
+  "boards": [
+    {
+      "board": "UltimateIo",
+      "boardId": 1,
+      "name": "Main panel"
+    },
+    {
+      "board": "UltimateIo",
+      "boardId": 2,
+      "name": "Joysticks"
     }
   ]
 }

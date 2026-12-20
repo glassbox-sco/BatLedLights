@@ -78,6 +78,7 @@ public sealed class PlayerRowVm
     public int Buttons { get; set; } = 6;
     public bool Start { get; set; } = true;
     public bool Coin { get; set; } = true;
+    public bool Joystick { get; set; }
 }
 
 /// <summary>One row of the wiring list. Ports are text so a cell can be left blank.</summary>

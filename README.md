@@ -18,8 +18,8 @@ Settings are kept in a few simple files, and a setup window makes them for you.
 Download `BatLedLights.exe` and `BatLedLightsSetup.exe` from the latest release and keep them in the same folder.
 Open **BatLedLightsSetup.exe** (or double-click BatLedLights.exe, which opens it) to:
 
-- **Cabinet**: say how many players, buttons, Start and Coin buttons and menu buttons you have, then check the
-  wiring by lighting buttons and ports one at a time.
+- **Cabinet**: say how many players, buttons, Start and Coin buttons, lit joysticks, lit trackballs and menu
+  buttons you have, then let the wiring wizard go through the board port by port to find which is which.
 - **Games**: pick a system and a game, then paint its buttons. Each system has a default for games without
   colours of their own.
 - **Animations**: make animations frame by frame and play them in the window or on the cabinet.
@@ -57,7 +57,8 @@ Kept in `%AppData%\BatLedLights` (or a `config` folder next to the exe, for a po
 comments are allowed.
 
 **cabinet.json**: each button, its board and the ports for red, green and blue (or `white` for a one-colour LED).
-Player buttons are named `P1B1`, `P1B2`... `P1START`, `P1COIN`; menu buttons any name you like.
+Player buttons are named `P1B1`, `P1B2`... `P1START`, `P1COIN`, a lit joystick `P1JOY`, lit trackballs
+`TRACKBALL` (or `TRACKBALL1` and `TRACKBALL2`); menu buttons any name you like.
 
 ```json
 {

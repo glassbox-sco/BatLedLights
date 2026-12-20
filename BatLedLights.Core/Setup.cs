@@ -226,10 +226,13 @@ public static class RetroBatGames
     static IEnumerable<string> Dirs(string d) { try { return Directory.GetDirectories(d); } catch (Exception) { return Array.Empty<string>(); } }
 }
 
-/// <summary>How the panel picture is laid out: menu buttons in a strip, then one area per player.</summary>
-public sealed record PlayerArea(int Player, IReadOnlyList<string> StartCoin, IReadOnlyList<string?> Buttons, int Columns);
+/// <summary>How the panel picture is laid out: menu buttons in a strip, trackballs in another, then one area per player.</summary>
+public sealed record PlayerArea(int Player, IReadOnlyList<string> StartCoin, IReadOnlyList<string?> Buttons, int Columns, string? Joystick = null);
 
-public sealed record PanelPicture(IReadOnlyList<string> Menu, IReadOnlyList<PlayerArea> Players);
+public sealed record PanelPicture(IReadOnlyList<string> Menu, IReadOnlyList<PlayerArea> Players, IReadOnlyList<string>? Trackballs = null)
+{
+    public IReadOnlyList<string> Balls => Trackballs ?? Array.Empty<string>();
+}
 
 public static class PanelLayout
 {
@@ -239,14 +242,16 @@ public static class PanelLayout
         var players = new List<PlayerArea>();
         foreach (var g in names.Where(n => ButtonNames.PlayerOf(n) != null).GroupBy(n => ButtonNames.PlayerOf(n)!.Value).OrderBy(g => g.Key))
         {
-            var startCoin = g.Where(n => n.EndsWith("START", StringComparison.OrdinalIgnoreCase) || n.EndsWith("COIN", StringComparison.OrdinalIgnoreCase))
-                .OrderBy(n => n.EndsWith("COIN", StringComparison.OrdinalIgnoreCase)).ToList();
-            var buttons = g.Except(startCoin).OrderBy(ButtonNumber).ToList();
+            var startCoin = g.Where(n => ButtonNames.KindOf(n) is ControlKind.Start or ControlKind.Coin)
+                .OrderBy(n => ButtonNames.KindOf(n) == ControlKind.Coin).ToList();
+            var joystick = g.FirstOrDefault(n => ButtonNames.KindOf(n) == ControlKind.Joystick);
+            var buttons = g.Where(n => ButtonNames.KindOf(n) == ControlKind.Button).OrderBy(ButtonNumber).ToList();
             int columns = ColumnsFor(buttons.Count);
-            players.Add(new PlayerArea(g.Key, startCoin, BottomUp(buttons, columns), columns));
+            players.Add(new PlayerArea(g.Key, startCoin, BottomUp(buttons, columns), columns, joystick));
         }
-        var menu = names.Where(n => ButtonNames.PlayerOf(n) == null).ToList();
-        return new PanelPicture(menu, players);
+        var menu = names.Where(n => ButtonNames.KindOf(n) == ControlKind.Menu).ToList();
+        var balls = names.Where(n => ButtonNames.KindOf(n) == ControlKind.Trackball).ToList();
+        return new PanelPicture(menu, players, balls);
     }
 
     static int ButtonNumber(string name)

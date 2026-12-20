@@ -156,8 +156,10 @@ public partial class MainWindow : Window
         WiringGrid.ItemsSource = _rows;
 
         var players = _cabinet.Players();
-        if (players.Count == 0) players = new() { (6, true, true), (6, true, true) };
-        _playerRows = players.Select((p, i) => new PlayerRowVm { Title = $"Player {i + 1}", Buttons = p.Buttons, Start = p.Start, Coin = p.Coin }).ToList();
+        if (players.Count == 0) players = new() { new PlayerSetup(6, true, true), new PlayerSetup(6, true, true) };
+        _playerRows = players.Select((p, i) => new PlayerRowVm { Title = $"Player {i + 1}", Buttons = p.Buttons, Start = p.Start, Coin = p.Coin, Joystick = p.Joystick }).ToList();
+        TrackballsBox.ItemsSource = new[] { 0, 1, 2 };
+        TrackballsBox.SelectedItem = Math.Clamp(_cabinet.Trackballs(), 0, 2);
         PlayersSlider.Value = _playerRows.Count;
         PlayersValue.Text = _playerRows.Count.ToString();
         PlayerRows.ItemsSource = _playerRows.ToList();
@@ -175,7 +177,7 @@ public partial class MainWindow : Window
         while (_playerRows.Count < n)
         {
             var copy = _playerRows.LastOrDefault();
-            _playerRows.Add(new PlayerRowVm { Title = $"Player {_playerRows.Count + 1}", Buttons = copy?.Buttons ?? 6, Start = copy?.Start ?? true, Coin = copy?.Coin ?? true });
+            _playerRows.Add(new PlayerRowVm { Title = $"Player {_playerRows.Count + 1}", Buttons = copy?.Buttons ?? 6, Start = copy?.Start ?? true, Coin = copy?.Coin ?? true, Joystick = copy?.Joystick ?? false });
         }
         if (_playerRows.Count > n) _playerRows.RemoveRange(n, _playerRows.Count - n);
         PlayerRows.ItemsSource = _playerRows.ToList();
@@ -184,7 +186,8 @@ public partial class MainWindow : Window
     void MakeButtons_Click(object sender, RoutedEventArgs e)
     {
         CommitGrid();
-        var names = ButtonNames.For(_playerRows.Select(p => (p.Buttons, p.Start, p.Coin)),
+        var names = ButtonNames.For(_playerRows.Select(p => new PlayerSetup(p.Buttons, p.Start, p.Coin, p.Joystick)),
+            TrackballsBox.SelectedItem is int balls ? balls : 0,
             MenuNames.Text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
         var choice = NewBoard.SelectedItem as BoardChoice;
         var board = choice?.Kind ?? BoardKind.UltimateIo;
@@ -431,7 +434,7 @@ public partial class MainWindow : Window
     }
 
     /// <summary>Draws the cabinet's buttons into a menu strip and player areas, each in the colour it is given.</summary>
-    void DrawPanel(string panel, ItemsControl menu, Border strip, ItemsControl players,
+    void DrawPanel(string panel, ItemsControl menu, Border strip, ItemsControl balls, Border ballStrip, ItemsControl players,
         IReadOnlyDictionary<string, string> named, Palette palette)
     {
         var pic = PanelLayout.For(_cabinet);
@@ -444,11 +447,14 @@ public partial class MainWindow : Window
 
         menu.ItemsSource = pic.Menu.Select(n => Vm(n, 42)).ToList();
         strip.Visibility = pic.Menu.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        balls.ItemsSource = pic.Balls.Select(n => Vm(n, 64)).ToList();
+        ballStrip.Visibility = pic.Balls.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         players.Tag = pic.Players.Count <= 1 ? 1 : 2;
         players.ItemsSource = pic.Players.Select(p => new PlayerVm
         {
             Title = $"PLAYER {p.Player}",
-            StartCoin = p.StartCoin.Select(n => Vm(n, 40)).ToList(),
+            StartCoin = (p.Joystick == null ? Enumerable.Empty<CabButtonVm>() : new[] { Vm(p.Joystick, 48) })
+                .Concat(p.StartCoin.Select(n => Vm(n, 40))).ToList(),
             Buttons = p.Buttons.Select(n => n == null ? CabButtonVm.Gap(56) : Vm(n, 56)).ToList(),
             Columns = p.Columns,
         }).ToList();
@@ -536,7 +542,7 @@ public partial class MainWindow : Window
     {
         if (!IsLoaded || _system == null) return;
         GamesEmpty.Visibility = _cabinet.Buttons.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        DrawPanel("games", GamesMenu, GamesMenuStrip, GamesPlayers, GameShows(), _config.Palette);
+        DrawPanel("games", GamesMenu, GamesMenuStrip, GamesBalls, GamesBallStrip, GamesPlayers, GameShows(), _config.Palette);
 
         var title = _games.FirstOrDefault(x => x.Rom.Equals(_game ?? "", StringComparison.OrdinalIgnoreCase))?.Title ?? _game;
         bool all = _systemKey == ConfigFolder.AllSystems;
@@ -692,7 +698,7 @@ public partial class MainWindow : Window
             foreach (var b in _cabinet.Buttons) named[b.Name] = string.IsNullOrWhiteSpace(frame.All) ? "Off" : frame.All!;
             foreach (var (k, v) in frame.Buttons) named[k] = v;
         }
-        DrawPanel("anim", AnimMenu, AnimMenuStrip, AnimPlayers, named, _config.Palette);
+        DrawPanel("anim", AnimMenu, AnimMenuStrip, AnimBalls, AnimBallStrip, AnimPlayers, named, _config.Palette);
     }
 
     void SaveAnim()

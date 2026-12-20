@@ -105,23 +105,27 @@ public sealed class Cabinet
     }
 
     /// <summary>
-    /// Players worked out from the button names: how many numbered buttons each has and whether it has Start and
-    /// Coin. Used to fill in the setup window from a saved cabinet.
+    /// Players worked out from the button names: how many numbered buttons each has, and whether it has Start,
+    /// Coin and a lit joystick. Used to fill in the setup window from a saved cabinet.
     /// </summary>
-    public List<(int Buttons, bool Start, bool Coin)> Players()
+    public List<PlayerSetup> Players()
     {
-        var result = new List<(int, bool, bool)>();
+        var result = new List<PlayerSetup>();
         int top = Buttons.Select(b => ButtonNames.PlayerOf(b.Name) ?? 0).DefaultIfEmpty(0).Max();
         for (int p = 1; p <= top; p++)
         {
             var mine = Buttons.Where(b => ButtonNames.PlayerOf(b.Name) == p).Select(b => b.Name.ToUpperInvariant()).ToList();
-            int count = mine.Count(n => !n.EndsWith("START") && !n.EndsWith("COIN"));
-            result.Add((count, mine.Contains(ButtonNames.Start(p)), mine.Contains(ButtonNames.Coin(p))));
+            int count = mine.Count(n => ButtonNames.KindOf(n) == ControlKind.Button);
+            result.Add(new PlayerSetup(count, mine.Contains(ButtonNames.Start(p)), mine.Contains(ButtonNames.Coin(p)), mine.Contains(ButtonNames.Joystick(p))));
         }
         return result;
     }
 
-    public List<string> MenuButtons() => Buttons.Where(b => ButtonNames.PlayerOf(b.Name) == null).Select(b => b.Name).ToList();
+    /// <summary>How many lit trackballs the cabinet has.</summary>
+    public int Trackballs() => Buttons.Count(b => ButtonNames.KindOf(b.Name) == ControlKind.Trackball);
+
+    /// <summary>Buttons that aren't a player's or a trackball: Exit, Select and the like.</summary>
+    public List<string> MenuButtons() => Buttons.Where(b => ButtonNames.KindOf(b.Name) == ControlKind.Menu).Select(b => b.Name).ToList();
 
     /// <summary>Things wrong with the wiring, in plain words. Empty when it's all fine.</summary>
     public List<string> Problems()
@@ -146,34 +150,67 @@ public sealed class Cabinet
     }
 }
 
-/// <summary>Player button names: P1B1 for player 1 button 1, P1START, P1COIN.</summary>
+/// <summary>What a control on the panel is, going by its name.</summary>
+public enum ControlKind { Button, Start, Coin, Joystick, Trackball, Menu }
+
+/// <summary>One player's controls: numbered buttons, and whether it has Start, Coin and a lit joystick.</summary>
+public sealed record PlayerSetup(int Buttons, bool Start, bool Coin, bool Joystick = false);
+
+/// <summary>
+/// Control names: P1B1 for player 1 button 1, P1START, P1COIN, P1JOY for a lit joystick, TRACKBALL (or
+/// TRACKBALL1 and TRACKBALL2) for lit trackballs. Anything else is a menu button.
+/// </summary>
 public static class ButtonNames
 {
-    static readonly Regex Player = new(@"^P(\d)(?:B(\d{1,2})|(START)|(COIN))$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    static readonly Regex Player = new(@"^P(\d)(?:B(\d{1,2})|(START)|(COIN)|(JOY))$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    static readonly Regex Ball = new(@"^TRACKBALL\d?$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     public static string Button(int player, int index) => $"P{player}B{index}";
     public static string Start(int player) => $"P{player}START";
     public static string Coin(int player) => $"P{player}COIN";
+    public static string Joystick(int player) => $"P{player}JOY";
 
-    /// <summary>The player a button belongs to, or null for menu buttons.</summary>
+    /// <summary>TRACKBALL when there's one, TRACKBALL1 and TRACKBALL2 when there are two.</summary>
+    public static string Trackball(int index, int count) => count <= 1 ? "TRACKBALL" : $"TRACKBALL{index}";
+
+    /// <summary>The player a control belongs to, or null for menu buttons and trackballs.</summary>
     public static int? PlayerOf(string name)
     {
         var m = Player.Match(name.Trim());
         return m.Success ? m.Groups[1].Value[0] - '0' : null;
     }
 
-    /// <summary>Button names for a cabinet: per player, how many buttons and whether it has Start and Coin, then menu buttons.</summary>
-    public static List<string> For(IEnumerable<(int Buttons, bool Start, bool Coin)> players, IEnumerable<string>? menu = null)
+    public static ControlKind KindOf(string name)
+    {
+        var m = Player.Match(name.Trim());
+        if (m.Success)
+            return m.Groups[3].Success ? ControlKind.Start
+                : m.Groups[4].Success ? ControlKind.Coin
+                : m.Groups[5].Success ? ControlKind.Joystick
+                : ControlKind.Button;
+        return Ball.IsMatch(name.Trim()) ? ControlKind.Trackball : ControlKind.Menu;
+    }
+
+    public static List<string> For(IEnumerable<(int Buttons, bool Start, bool Coin)> players, IEnumerable<string>? menu = null) =>
+        For(players.Select(p => new PlayerSetup(p.Buttons, p.Start, p.Coin)), 0, menu);
+
+    /// <summary>
+    /// Control names for a cabinet: each player's buttons, Start, Coin and joystick, then the trackballs, then
+    /// the menu buttons.
+    /// </summary>
+    public static List<string> For(IEnumerable<PlayerSetup> players, int trackballs, IEnumerable<string>? menu = null)
     {
         var list = new List<string>();
         int n = 0;
-        foreach (var (buttons, start, coin) in players)
+        foreach (var p in players)
         {
             n++;
-            for (int i = 1; i <= buttons; i++) list.Add(Button(n, i));
-            if (start) list.Add(Start(n));
-            if (coin) list.Add(Coin(n));
+            for (int i = 1; i <= p.Buttons; i++) list.Add(Button(n, i));
+            if (p.Start) list.Add(Start(n));
+            if (p.Coin) list.Add(Coin(n));
+            if (p.Joystick) list.Add(Joystick(n));
         }
+        for (int i = 1; i <= trackballs; i++) list.Add(Trackball(i, trackballs));
         if (menu != null) list.AddRange(menu.Where(m => !string.IsNullOrWhiteSpace(m)).Select(m => m.Trim().ToUpperInvariant()));
         return list;
     }

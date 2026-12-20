@@ -7,7 +7,10 @@
     "P1COIN": "Amber",
     "P2COIN": "Amber",
     "EXIT": "Red",
-    "SELECT": "Sky"
+    "SELECT": "Sky",
+    "TRACKBALL": "Sky",
+    "P1JOY": "Red",
+    "P2JOY": "Blue"
   },
   "games": {}
 }

@@ -362,7 +362,19 @@ public static class Program
         var crowded = Cabinet.Rebuild(new Cabinet(), Enumerable.Range(1, 40).Select(i => "B" + i), BoardKind.NanoLed, 1);
         Check(crowded.Cabinet.Buttons.Count == 20 && crowded.Skipped.Count == 20, "buttons that don't fit are reported");
         var playersBack = Cabinet.InOrder(names).Players();
-        Check(playersBack.SequenceEqual(new[] { (6, true, true), (6, true, true), (4, true, false), (4, true, false) }), "players read back from a saved cabinet");
+        Check(playersBack.SequenceEqual(new[] { new PlayerSetup(6, true, true), new(6, true, true), new(4, true, false), new(4, true, false) }), "players read back from a saved cabinet");
+
+        var withExtras = ButtonNames.For(new[] { new PlayerSetup(6, true, true, Joystick: true), new PlayerSetup(6, true, true) }, 1, new[] { "exit" });
+        Check(withExtras.Contains("P1JOY") && !withExtras.Contains("P2JOY") && withExtras.Contains("TRACKBALL") && withExtras[^1] == "EXIT",
+            "lit joysticks per player, a trackball, then menu buttons");
+        Check(ButtonNames.For(new[] { new PlayerSetup(2, false, false) }, 2).TakeLast(2).SequenceEqual(new[] { "TRACKBALL1", "TRACKBALL2" }), "two trackballs are numbered");
+        var extrasCab = Cabinet.InOrder(withExtras);
+        Check(extrasCab.Players()[0] == new PlayerSetup(6, true, true, true) && extrasCab.Players()[1].Joystick == false, "joysticks read back, not counted as buttons");
+        Check(extrasCab.Trackballs() == 1 && extrasCab.MenuButtons().SequenceEqual(new[] { "EXIT" }), "trackballs read back, not counted as menu buttons");
+        var extrasPic = PanelLayout.For(extrasCab);
+        Check(extrasPic.Players[0].Joystick == "P1JOY" && extrasPic.Players[1].Joystick == null && extrasPic.Players[0].Buttons.Count == 6, "the picture puts the joystick in the player's area");
+        Check(extrasPic.Balls.SequenceEqual(new[] { "TRACKBALL" }) && extrasPic.Menu.SequenceEqual(new[] { "EXIT" }), "and trackballs in their own strip");
+        Check(ButtonNames.KindOf("p2joy") == ControlKind.Joystick && ButtonNames.PlayerOf("P2JOY") == 2 && ButtonNames.KindOf("JOYSTICK") == ControlKind.Menu, "names read case-free");
         Check(Cabinet.InOrder(names).MenuButtons().Count == 4, "menu buttons read back");
 
         var sys = new SystemColours();
