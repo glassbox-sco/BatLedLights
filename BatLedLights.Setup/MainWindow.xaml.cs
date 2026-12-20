@@ -72,6 +72,7 @@ public partial class MainWindow : Window
         RefreshBoards();
         BuildPalettes();
         LoadSystems();
+        FillPresets();
         LoadAnimations();
         LoadWhen();
         LoadColours();
@@ -811,9 +812,30 @@ public partial class MainWindow : Window
         FillFrames(to);
     }
 
-    string? NewName()
+    static readonly AnimationPresets.Preset Blank = new("Blank", "Two frames to start from, to make your own", false);
+
+    void FillPresets()
+    {
+        PresetBox.ItemsSource = new[] { Blank }.Concat(AnimationPresets.All).ToList();
+        PresetBox.SelectedIndex = 0;
+    }
+
+    void PresetBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (PresetBox.SelectedItem is not AnimationPresets.Preset p) return;
+        PresetNote.Text = p.UsesColour ? p.Description + ", picked under the picture on the right." : p.Description + ".";
+    }
+
+    /// <summary>The name typed, or the preset's name with a number if that's taken.</summary>
+    string? NewName(string? fallback = null)
     {
         var name = NewAnimName.Text.Trim();
+        if (name.Length == 0 && fallback != null)
+        {
+            var taken = _config.AnimationNames.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            name = fallback;
+            for (int i = 2; taken.Contains(name); i++) name = $"{fallback} {i}";
+        }
         if (!ConfigFolder.IsSafeName(name)) { Problem("Type a name for the animation first (letters, numbers and spaces)."); return null; }
         if (_config.AnimationNames.Any(n => n.Equals(name, StringComparison.OrdinalIgnoreCase))) { Problem($"There's already an animation called {name}."); return null; }
         return name;
@@ -821,12 +843,20 @@ public partial class MainWindow : Window
 
     void NewAnim_Click(object sender, RoutedEventArgs e)
     {
-        if (NewName() is not { } name) return;
-        var anim = new Animation
+        var preset = PresetBox.SelectedItem as AnimationPresets.Preset ?? Blank;
+        if (NewName(preset == Blank ? null : preset.Name) is not { } name) return;
+        if (preset != Blank && _cabinet.Buttons.Count == 0)
         {
-            Loop = true,
-            Frames = { new AnimationFrame { Ms = 400, All = "Blue" }, new AnimationFrame { Ms = 400, All = "Purple" } },
-        };
+            Problem("Set up your buttons on the Cabinet tab first, so the animation can be made for them.");
+            return;
+        }
+        var anim = preset == Blank
+            ? new Animation
+            {
+                Loop = true,
+                Frames = { new AnimationFrame { Ms = 400, All = "Blue" }, new AnimationFrame { Ms = 400, All = "Purple" } },
+            }
+            : AnimationPresets.Make(preset.Name, _cabinet, _config.Palette.Parse(_animColour) ?? new Rgb(0, 0, 255));
         _config.Write(_config.AnimationFile(name), anim);
         NewAnimName.Text = "";
         LoadAnimations(name);

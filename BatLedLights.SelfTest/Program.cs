@@ -33,6 +33,7 @@ public static class Program
         Section("Setup window helpers", SetupHelpers);
         Section("Wiring wizard", Wizard);
         Section("RetroBat", RetroBat);
+        Section("Animation presets", Presets);
 
         Console.WriteLine($"\n{_passed} passed, {_failed} failed");
         return _failed == 0 ? 0 : 1;
@@ -505,5 +506,40 @@ public static class Program
 
         Check(RetroBatScripts.Disconnect(rb) == RetroBatScripts.Events.Length && !RetroBatScripts.Check(rb).Connected, "disconnect removes only ours");
         Check(File.Exists(Path.Combine(scripts, "game-start", RetroBatScripts.OtherScriptName)), "leaving other scripts alone");
+    }
+
+    static void Presets()
+    {
+        var names = ButtonNames.For(new[] { new PlayerSetup(6, true, true), new PlayerSetup(6, true, true), new PlayerSetup(4, true, false), new PlayerSetup(4, true, false) }, 1, new[] { "EXIT", "SELECT" });
+        var cab = Cabinet.InOrder(names);
+        var order = AnimationPresets.PanelOrder(cab);
+        Check(order.Count == cab.Buttons.Count && order.Distinct().Count() == order.Count, "panel order has every button once");
+        Check(order[0] == "EXIT" && order.IndexOf("TRACKBALL") < order.IndexOf("P1START") && order.IndexOf("P1B1") < order.IndexOf("P1B6"), "menu, trackball, then players, buttons in number order");
+
+        var palette = new Palette();
+        var red = new Rgb(255, 0, 0);
+        foreach (var p in AnimationPresets.All)
+        {
+            var a = AnimationPresets.Make(p.Name, cab, red);
+            bool framesOk = a.Frames.Count > 0 && a.Frames.All(f => f.Ms >= 10);
+            bool coloursOk = a.Frames.All(f => (f.All == null || palette.Parse(f.All) != null) && f.Buttons.Values.All(v => palette.Parse(v) != null));
+            bool namesOk = a.Frames.All(f => f.Buttons.Keys.All(k => cab.Find(k) != null));
+            Check(framesOk && coloursOk && namesOk, $"{p.Name}: {a.Frames.Count} frames, valid colours and buttons");
+        }
+
+        var rainbow = AnimationPresets.Make("Rainbow", cab, red);
+        Check(rainbow.Frames.Select(f => f.All).Distinct().Count() > 20, "rainbow goes through many colours");
+        var wave = AnimationPresets.Make("Rainbow wave", cab, red).Frames[0].Resolve(cab, palette);
+        Check(wave.Values.Distinct().Count() > 10, "rainbow wave gives buttons different colours at once");
+        var chase = AnimationPresets.Make("Chase", cab, red);
+        Check(chase.Frames.Count == cab.Buttons.Count && chase.Frames.All(f => f.Buttons.Count == 1 && f.Buttons.Values.Single() == "#FF0000"), "chase lights one button at a time in the chosen colour");
+        var start = AnimationPresets.Make("Press Start", cab, red).Frames[0];
+        Check(start.Buttons.Keys.All(k => k.EndsWith("START") || k.EndsWith("COIN")) && start.Buttons["P1START"] == "#FFFFFF", "press start lights only start and coin");
+        var breathe = AnimationPresets.Make("Breathing", cab, new Rgb(0, 0, 200)).Frames.Select(f => palette.Parse(f.All)!.Value.B).ToList();
+        Check(breathe.Max() == 200 && breathe.Min() < 30, "breathing fades between dim and full");
+        Check(AnimationPresets.Hue(0) == new Rgb(255, 0, 0) && AnimationPresets.Hue(1.0 / 3) == new Rgb(0, 255, 0) && AnimationPresets.Hue(-1.0 / 3) == new Rgb(0, 0, 255), "colour wheel");
+        Check(AnimationPresets.Make("Rainbow", new Cabinet(), red).Frames.Count > 0, "works with no buttons yet");
+        try { AnimationPresets.Make("Nope", cab, red); Check(false, "unknown preset refused"); }
+        catch (ArgumentException) { Check(true, "unknown preset refused"); }
     }
 }

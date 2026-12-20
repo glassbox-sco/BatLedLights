@@ -22,7 +22,9 @@ Open **BatLedLightsSetup.exe** (or double-click BatLedLights.exe, which opens it
   buttons you have, then let the wiring wizard go through the board port by port to find which is which.
 - **Games**: pick a system and a game, then paint its buttons. Each system has a default for games without
   colours of their own.
-- **Animations**: make animations frame by frame and play them in the window or on the cabinet.
+- **Animations**: start from a ready-made effect (Rainbow, Rainbow wave, Wave, Breathing, Chase, Scanner, Sparkle,
+  Fire, Police, Press Start, Colour flash) built for your buttons, or make your own frame by frame, and play them
+  in the window or on the cabinet.
 - **When things happen**: choose what plays when RetroBat opens, in the menus, when a game starts and so on, and
   how browsing behaves.
 - **Colours**: add your own named colours.
