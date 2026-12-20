@@ -1,0 +1,9 @@
+<Project>
+  <PropertyGroup>
+    <Version>0.1.0</Version>
+    <Authors>Calum Roberts and Claude (Anthropic)</Authors>
+    <Copyright>Calum Roberts and Claude (Anthropic)</Copyright>
+    <Product>BatLedLights</Product>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+</Project>

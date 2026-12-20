@@ -1,0 +1,158 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.RegularExpressions;
+using BatLedLights.Core.Hardware;
+
+namespace BatLedLights.Core;
+
+/// <summary>
+/// One button's LEDs: which board, and which port drives red, green and blue (0 when not wired). A one-colour
+/// button sets White instead.
+/// </summary>
+public sealed class ButtonWiring
+{
+    public string Name { get; set; } = "";
+    public BoardKind Board { get; set; } = BoardKind.UltimateIo;
+    public int BoardId { get; set; } = 1;
+    public int Red { get; set; }
+    public int Green { get; set; }
+    public int Blue { get; set; }
+    public int White { get; set; }
+
+    public IEnumerable<int> UsedPorts => new[] { Red, Green, Blue, White }.Where(p => p > 0);
+}
+
+/// <summary>
+/// The user's cabinet: every lit button and how it is wired. Kept in cabinet.json. Button names are free text,
+/// but player buttons follow P1B1, P1B2... and P1START, P1COIN, so game colours can be shared between cabinets.
+/// </summary>
+public sealed class Cabinet
+{
+    public List<ButtonWiring> Buttons { get; set; } = new();
+
+    public ButtonWiring? Find(string name) =>
+        Buttons.FirstOrDefault(b => string.Equals(b.Name, name, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Wiring for a new cabinet with buttons on one board, three ports each in order: the first button gets ports
+    /// 1, 2 and 3 as red, green and blue, the next 4, 5 and 6, and so on. The user corrects any that differ.
+    /// </summary>
+    public static Cabinet InOrder(IEnumerable<string> buttonNames, BoardKind board = BoardKind.UltimateIo, int boardId = 1)
+    {
+        var cab = new Cabinet();
+        int port = 1, max = UltimarcProtocol.LedCount(board);
+        foreach (var name in buttonNames)
+        {
+            if (port + 2 > max) break;
+            cab.Buttons.Add(new ButtonWiring { Name = name, Board = board, BoardId = boardId, Red = port, Green = port + 1, Blue = port + 2 });
+            port += 3;
+        }
+        return cab;
+    }
+
+    /// <summary>Things wrong with the wiring, in plain words. Empty when it's all fine.</summary>
+    public List<string> Problems()
+    {
+        var list = new List<string>();
+        foreach (var g in Buttons.GroupBy(b => b.Name.Trim(), StringComparer.OrdinalIgnoreCase))
+        {
+            if (g.Key.Length == 0) list.Add("A button has no name.");
+            else if (g.Count() > 1) list.Add($"{g.Key} is in the list {g.Count()} times.");
+        }
+        foreach (var b in Buttons)
+        {
+            int max = UltimarcProtocol.LedCount(b.Board);
+            foreach (var p in b.UsedPorts.Where(p => p > max))
+                list.Add($"{b.Name}: port {p} is past the end of a {UltimarcProtocol.DisplayName(b.Board)} ({max} ports).");
+            if (!b.UsedPorts.Any()) list.Add($"{b.Name} has no ports.");
+        }
+        foreach (var g in Buttons.SelectMany(b => b.UsedPorts.Select(p => (b.Board, b.BoardId, Port: p, b.Name)))
+                     .GroupBy(x => (x.Board, x.BoardId, x.Port)).Where(g => g.Count() > 1))
+            list.Add($"Port {g.Key.Port} on {UltimarcProtocol.DisplayName(g.Key.Board)} #{g.Key.BoardId} is used by {string.Join(" and ", g.Select(x => x.Name))}.");
+        return list;
+    }
+}
+
+/// <summary>Player button names: P1B1 for player 1 button 1, P1START, P1COIN.</summary>
+public static class ButtonNames
+{
+    static readonly Regex Player = new(@"^P(\d)(?:B(\d{1,2})|(START)|(COIN))$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    public static string Button(int player, int index) => $"P{player}B{index}";
+    public static string Start(int player) => $"P{player}START";
+    public static string Coin(int player) => $"P{player}COIN";
+
+    /// <summary>The player a button belongs to, or null for menu buttons.</summary>
+    public static int? PlayerOf(string name)
+    {
+        var m = Player.Match(name.Trim());
+        return m.Success ? m.Groups[1].Value[0] - '0' : null;
+    }
+
+    /// <summary>Button names for a cabinet: per player, how many buttons and whether it has Start and Coin, then menu buttons.</summary>
+    public static List<string> For(IEnumerable<(int Buttons, bool Start, bool Coin)> players, IEnumerable<string>? menu = null)
+    {
+        var list = new List<string>();
+        int n = 0;
+        foreach (var (buttons, start, coin) in players)
+        {
+            n++;
+            for (int i = 1; i <= buttons; i++) list.Add(Button(n, i));
+            if (start) list.Add(Start(n));
+            if (coin) list.Add(Coin(n));
+        }
+        if (menu != null) list.AddRange(menu.Where(m => !string.IsNullOrWhiteSpace(m)).Select(m => m.Trim().ToUpperInvariant()));
+        return list;
+    }
+}
+
+/// <summary>Sends button colours to the boards through the cabinet's wiring.</summary>
+public sealed class Panel
+{
+    readonly List<ILedBoard> _boards;
+
+    public Panel(IEnumerable<ILedBoard> boards) => _boards = boards.ToList();
+
+    public IReadOnlyList<ILedBoard> Boards => _boards;
+
+    /// <summary>
+    /// Lights buttons by name; every button not named, and every port no button uses, goes off. Names not in the
+    /// wiring are ignored. Brightness is a percentage for the whole panel.
+    /// </summary>
+    public void Show(Cabinet cabinet, IReadOnlyDictionary<string, Rgb> given, int brightness = 100)
+    {
+        var colours = new Dictionary<string, Rgb>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (k, v) in given) colours[k.Trim()] = v;
+        var levels = _boards.ToDictionary(b => b, b => new byte[b.LedCount]);
+        foreach (var button in cabinet.Buttons)
+        {
+            if (!colours.TryGetValue(button.Name, out var c)) continue;
+            var board = _boards.FirstOrDefault(b => b.Kind == button.Board && b.Id == button.BoardId);
+            if (board == null) continue;
+            c = c.Dimmed(brightness);
+            var l = levels[board];
+            void Set(int port, byte v) { if (port >= 1 && port <= l.Length) l[port - 1] = v; }
+            Set(button.Red, c.R);
+            Set(button.Green, c.G);
+            Set(button.Blue, c.B);
+            Set(button.White, c.Brightest);
+        }
+        foreach (var (board, l) in levels) board.Show(l);
+    }
+
+    public void AllOff()
+    {
+        foreach (var b in _boards) b.Show(new byte[b.LedCount]);
+    }
+
+    /// <summary>One port on one board to a level, leaving the rest as they are. For finding which port is which.</summary>
+    public void SetPort(BoardKind kind, int id, int port, byte level)
+    {
+        var board = _boards.FirstOrDefault(b => b.Kind == kind && b.Id == id);
+        if (board == null || port < 1 || port > board.LedCount) return;
+        var l = board.Levels.ToArray();
+        l[port - 1] = level;
+        board.Show(l);
+    }
+}

@@ -1,0 +1,325 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using BatLedLights.Core;
+using BatLedLights.Core.Hardware;
+
+namespace BatLedLights.SelfTest;
+
+public static class Program
+{
+    static int _passed, _failed;
+
+    static void Check(bool ok, string name)
+    {
+        if (ok) { _passed++; Console.WriteLine("  ok    " + name); }
+        else { _failed++; Console.WriteLine("  FAIL  " + name); }
+    }
+
+    public static int Main()
+    {
+        Section("USB reports", Protocol);
+        Section("Finding boards", Finder);
+        Section("Sending to a board", Board);
+        Section("Colours", Colours);
+        Section("Cabinet wiring", CabinetWiring);
+        Section("Settings folder", ConfigFiles);
+        Section("Commands", CommandParsing);
+        Section("Engine", EngineRuns);
+        Section("Background copy", PipeRoundTrip);
+
+        Console.WriteLine($"\n{_passed} passed, {_failed} failed");
+        return _failed == 0 ? 0 : 1;
+    }
+
+    static void Section(string name, Action test)
+    {
+        Console.WriteLine(name);
+        try { test(); }
+        catch (Exception ex) { Check(false, $"{name} threw {ex.GetType().Name}: {ex.Message}"); }
+    }
+
+    // ------------------------------------------------------------------ hardware
+
+    static void Protocol()
+    {
+        Check(UltimarcProtocol.Identify(0xD209, 0x0410) == (BoardKind.UltimateIo, 1), "first Ultimate I/O");
+        Check(UltimarcProtocol.Identify(0xD209, 0x0413) == (BoardKind.UltimateIo, 4), "fourth Ultimate I/O");
+        Check(UltimarcProtocol.Identify(0xD209, 0x1402) == (BoardKind.PacLed64, 2), "second PacLED64");
+        Check(UltimarcProtocol.Identify(0xD209, 0x1481) == (BoardKind.NanoLed, 1), "Nano-LED");
+        Check(UltimarcProtocol.Identify(0x1234, 0x0410) == null, "other makers ignored");
+        Check(UltimarcProtocol.Identify(0xD209, 0x1500) == null, "PacDrive isn't an RGB board");
+
+        Check(UltimarcProtocol.SetOne(BoardKind.UltimateIo, 5, 200).SequenceEqual(new byte[] { 3, 5, 200, 0, 0 }), "one LED on the Ultimate I/O uses report 3");
+        Check(UltimarcProtocol.SetOne(BoardKind.PacLed64, 5, 200).SequenceEqual(new byte[] { 0, 5, 200, 0, 0 }), "one LED on the PacLED64 uses report 0");
+        Check(UltimarcProtocol.SetOne(BoardKind.PacLed64, 70, 1)[1] == (70 & 0x3F), "PacLED64 port masked to 6 bits");
+        Check(UltimarcProtocol.SetEvery(BoardKind.UltimateIo, 9).SequenceEqual(new byte[] { 3, 0x80, 9, 0, 0 }), "every LED at once");
+        Check(UltimarcProtocol.FadeTime(BoardKind.UltimateIo, 4).SequenceEqual(new byte[] { 3, 0xC0, 4, 0, 0 }), "fade time");
+
+        var levels = Enumerable.Range(0, 96).Select(i => (byte)i).ToArray();
+        var bulk = UltimarcProtocol.Bulk(levels);
+        Check(bulk.Length == 97 && bulk[0] == 4 && bulk[1] == 0 && bulk[96] == 95, "bulk report: report 4 then 96 levels");
+
+        var batched = UltimarcProtocol.Batched(BoardKind.PacLed64, levels);
+        Check(batched.Count == 33 && batched[0][1] == 0xFE, "batched: a start command then 32 pairs for 64 LEDs");
+        Check(batched[1].SequenceEqual(new byte[] { 0, 0, 1, 0, 0 }) && batched[32][1] == 62 && batched[32][2] == 63, "batched pairs in order");
+        Check(UltimarcProtocol.Batched(BoardKind.NanoLed, levels).Count == 31, "Nano-LED: 30 pairs");
+    }
+
+    static void Finder()
+    {
+        var all = new[]
+        {
+            new HidInterface("kbd", 0xD209, 0x0410, 1, 6, 0),       // its keyboard
+            new HidInterface("cmd", 0xD209, 0x0410, 1, 0, 5),       // LED commands
+            new HidInterface("bulk", 0xD209, 0x0410, 6, 0, 97),     // all LEDs at once
+            new HidInterface("pac", 0xD209, 0x1401, 1, 0, 5),
+            new HidInterface("mouse", 0x046D, 0xC077, 1, 2, 0),
+        };
+        var found = BoardFinder.Match(all);
+        Check(found.Count == 2, "two boards found, other devices ignored");
+        var ultimate = found.First(f => f.Kind == BoardKind.UltimateIo);
+        Check(ultimate.Commands?.Path == "cmd" && ultimate.Bulk?.Path == "bulk", "Ultimate I/O: command and bulk interfaces picked, keyboard left alone");
+        var pac = found.First(f => f.Kind == BoardKind.PacLed64);
+        Check(pac.Commands?.Path == "pac" && pac.Bulk == null, "PacLED64 has no bulk interface");
+        Check(HidDevices.List().Count == 0 || OperatingSystem.IsWindows(), "listing devices is harmless off Windows");
+    }
+
+    sealed class FakeWriter : IReportWriter
+    {
+        public bool HasCommands { get; set; } = true;
+        public bool HasBulk { get; set; } = true;
+        public List<byte[]> Commands { get; } = new();
+        public List<byte[]> Bulks { get; } = new();
+        public void Command(byte[] r) => Commands.Add(r);
+        public void Bulk(byte[] r) => Bulks.Add(r);
+        public void Dispose() { }
+    }
+
+    static void Board()
+    {
+        var w = new FakeWriter();
+        var board = new UltimarcBoard(BoardKind.UltimateIo, 1, w);
+        var l = new byte[96];
+        l[0] = 255;
+        board.Show(l);
+        Check(w.Bulks.Count == 1 && w.Commands.Count == 0, "first update sends everything at once");
+
+        l[1] = 128;
+        board.Show(l);
+        Check(w.Bulks.Count == 1 && w.Commands.Count == 1 && w.Commands[0].SequenceEqual(new byte[] { 3, 1, 128, 0, 0 }),
+            "one change afterwards is one small command");
+
+        board.Show(l);
+        Check(w.Commands.Count == 1 && w.Bulks.Count == 1, "nothing changed, nothing sent");
+
+        for (int i = 10; i < 30; i++) l[i] = 50;
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        board.Show(l);
+        Check(w.Bulks.Count == 2, "many changes go as one bulk report");
+        board.Show(new byte[96]);
+        Check(sw.ElapsedMilliseconds >= 19, "waits the 20 ms Ultimarc asks for between bulk reports");
+        Check(board.Levels.All(v => v == 0), "remembers what it shows");
+
+        var pw = new FakeWriter { HasBulk = false };
+        var pac = new UltimarcBoard(BoardKind.PacLed64, 1, pw);
+        pac.Show(Enumerable.Repeat((byte)10, 64).ToArray());
+        Check(pw.Commands.Count == 33, "a board without bulk gets the batched form");
+    }
+
+    // ------------------------------------------------------------------ model
+
+    static void Colours()
+    {
+        var p = new Palette(new Dictionary<string, string> { ["Street Red"] = "#C00000", ["Red"] = "200,0,0", ["Bad"] = "300,0,0" });
+        Check(p.Parse("red") == new Rgb(200, 0, 0), "user colours replace built-in ones of the same name");
+        Check(p.Parse("Street Red") == new Rgb(0xC0, 0, 0), "names with spaces, hex values");
+        Check(p.Parse("Bad") == null, "out-of-range values refused");
+        Check(p.Parse("10, 20 ,30") == new Rgb(10, 20, 30), "r,g,b with spaces");
+        Check(p.Parse("#00ff80") == new Rgb(0, 255, 128), "hex is case-free");
+        Check(p.Parse("") == null && p.Parse("nonsense") == null, "blank and unknown are null");
+        Check(new Rgb(200, 100, 50).Dimmed(50) == new Rgb(100, 50, 25), "brightness");
+    }
+
+    static void CabinetWiring()
+    {
+        var names = ButtonNames.For(new[] { (6, true, true), (6, true, true), (4, true, false), (4, true, false) }, new[] { "exit", "select", "pause", "configure" });
+        Check(names.Count == 6 + 2 + 6 + 2 + 4 + 1 + 4 + 1 + 4, "4 players (6+Start+Coin, 6+Start+Coin, 4+Start, 4+Start) and 4 menu buttons");
+        Check(names.Contains("P3START") && !names.Contains("P3COIN") && names.Contains("EXIT"), "names follow the players' set-up");
+        Check(ButtonNames.PlayerOf("p2b5") == 2 && ButtonNames.PlayerOf("P4START") == 4 && ButtonNames.PlayerOf("EXIT") == null, "players read from names");
+
+        var cab = Cabinet.InOrder(names);
+        Check(cab.Buttons.Count == 30 && cab.Buttons[0].Red == 1 && cab.Buttons[29].Blue == 90, "30 buttons take ports 1 to 90");
+        Check(cab.Problems().Count == 0, "in-order wiring has no problems");
+        var full = Cabinet.InOrder(names.Concat(new[] { "A", "B", "C" }));
+        Check(full.Buttons.Count == 32 && full.Buttons[31].Blue == 96, "32 buttons fill an Ultimate I/O's 96 ports; a 33rd is left out");
+
+        cab.Buttons[1].Red = 1;
+        cab.Buttons.Add(new ButtonWiring { Name = "p1b1", Red = 99 });
+        var problems = cab.Problems();
+        Check(problems.Any(p => p.Contains("2 times")), "duplicate names caught");
+        Check(problems.Any(p => p.Contains("port 99")), "ports past the end caught");
+        Check(problems.Any(p => p.Contains("Port 1 ") && p.Contains("P1B2")), "two buttons on one port caught");
+
+        var sim = new SimulatedBoard(BoardKind.UltimateIo, 1);
+        var panel = new Panel(new[] { sim });
+        var good = Cabinet.InOrder(new[] { "P1B1", "P1B2" });
+        good.Buttons.Add(new ButtonWiring { Name = "EXIT", White = 10 });
+        panel.Show(good, new Dictionary<string, Rgb> { ["p1b2"] = new(255, 128, 0), ["EXIT"] = new(10, 200, 30), ["NOPE"] = new(1, 1, 1) });
+        Check(sim.Levels[3] == 255 && sim.Levels[4] == 128 && sim.Levels[5] == 0, "button 2's red, green and blue ports");
+        Check(sim.Levels[0] == 0 && sim.Levels[9] == 200, "unlisted buttons off; a one-colour button takes the brightest");
+        panel.Show(good, new Dictionary<string, Rgb> { ["P1B1"] = new(200, 200, 200) }, 50);
+        Check(sim.Levels[0] == 100 && sim.Levels[3] == 0, "panel brightness, and the last colours cleared");
+        panel.SetPort(BoardKind.UltimateIo, 1, 50, 77);
+        Check(sim.Levels[49] == 77 && sim.Levels[0] == 100, "setting one port keeps the rest");
+        var other = new ButtonWiring { Name = "P2B1", Board = BoardKind.PacLed64, Red = 1 };
+        panel.Show(new Cabinet { Buttons = { other } }, new Dictionary<string, Rgb> { ["P2B1"] = new(9, 9, 9) });
+        Check(sim.Levels.All(v => v == 0), "a button on a board that isn't plugged in is skipped");
+    }
+
+    static string TempConfig()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "batledlights-test-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(dir, "systems"));
+        Directory.CreateDirectory(Path.Combine(dir, "animations"));
+        File.WriteAllText(Path.Combine(dir, "cabinet.json"), @"{
+  // comments are allowed
+  ""buttons"": [
+    { ""name"": ""P1B1"", ""board"": ""UltimateIo"", ""boardId"": 1, ""red"": 1, ""green"": 2, ""blue"": 3 },
+    { ""name"": ""P1B2"", ""board"": ""UltimateIo"", ""boardId"": 1, ""red"": 4, ""green"": 5, ""blue"": 6 },
+    { ""name"": ""P1START"", ""board"": ""UltimateIo"", ""boardId"": 1, ""white"": 7 },
+  ]
+}");
+        File.WriteAllText(Path.Combine(dir, "colours.json"), @"{ ""Ryu Red"": ""#E00000"" }");
+        File.WriteAllText(Path.Combine(dir, "settings.json"), @"{ ""browse"": { ""lightGames"": true, ""delayMs"": 300 } }");
+        File.WriteAllText(Path.Combine(dir, "systems", "snes.json"), @"{
+  ""default"": { ""P1B1"": ""Yellow"", ""P1B2"": ""Green"" },
+  ""games"": { ""smw"": { ""P1B1"": ""Ryu Red"", ""P1START"": ""White"" } }
+}");
+        File.WriteAllText(Path.Combine(dir, "systems", "_all.json"), @"{ ""default"": { ""P1START"": ""White"" } }");
+        File.WriteAllText(Path.Combine(dir, "animations", "blink.json"), @"{
+  ""loop"": false,
+  ""frames"": [ { ""ms"": 30, ""all"": ""Blue"" }, { ""ms"": 30, ""buttons"": { ""P1B2"": ""Red"" } } ]
+}");
+        return dir;
+    }
+
+    static void ConfigFiles()
+    {
+        var c = new ConfigFolder(TempConfig());
+        Check(c.Cabinet.Buttons.Count == 3 && c.Cabinet.Buttons[2].White == 7, "cabinet.json read, comments and trailing commas allowed");
+        Check(c.Settings.Browse.DelayMs == 300 && c.Settings.Brightness == 100, "settings.json read; missing values keep their defaults");
+
+        var own = c.GameColours("snes", "SMW");
+        Check(own.Count == 2 && own["P1B1"] == new Rgb(0xE0, 0, 0) && !own.ContainsKey("P1B2"), "a game's own colours, with the user's colour names");
+        var fallback = c.GameColours("SNES", "zelda");
+        Check(fallback["P1B1"] == new Rgb(255, 255, 0) && fallback.Count == 2, "other games take the system default");
+        var all = c.GameColours("megadrive", "sonic");
+        Check(all.Count == 1 && all.ContainsKey("P1START"), "systems with no file take _all.json");
+
+        Check(c.Animation("blink")?.Frames.Count == 2, "animations by name");
+        Check(c.Animation("../cabinet") == null && c.Animation("..\\x") == null && c.Animation("") == null, "names can't leave the animations folder");
+        var frame2 = c.Animation("blink")!.Frames[1].Resolve(c.Cabinet, c.Palette);
+        Check(frame2["P1B2"] == new Rgb(255, 0, 0) && frame2["P1B1"] == Rgb.Off, "a frame without 'all' starts from off");
+
+        File.WriteAllText(Path.Combine(c.Path, "systems", "snes.json"), @"{ ""default"": { ""P1B1"": ""Blue"" } }");
+        File.SetLastWriteTimeUtc(Path.Combine(c.Path, "systems", "snes.json"), DateTime.UtcNow.AddSeconds(5));
+        Check(c.GameColours("snes", "zelda")["P1B1"] == new Rgb(0, 0, 255), "edited files are read again");
+
+        File.WriteAllText(Path.Combine(c.Path, "settings.json"), "{ not json");
+        File.SetLastWriteTimeUtc(Path.Combine(c.Path, "settings.json"), DateTime.UtcNow.AddSeconds(5));
+        try { _ = c.Settings; Check(false, "a broken file says so"); }
+        catch (InvalidDataException ex) { Check(ex.Message.Contains("settings.json"), "a broken file says which one"); }
+
+        var saved = new ConfigFolder(TempConfig());
+        saved.Write(saved.CabinetFile, Cabinet.InOrder(new[] { "P1B1" }));
+        Check(saved.Cabinet.Buttons.Single().Green == 2 && File.ReadAllText(saved.CabinetFile).Contains("\"UltimateIo\""), "writes cabinet.json with board names, not numbers");
+    }
+
+    static void CommandParsing()
+    {
+        Check(Commands.Parse(new[] { "game-start", "snes", "smw" }) == new Command(CommandKind.GameStart, "snes", "smw"), "game-start system game");
+        Check(Commands.Parse(new[] { "GAME-SELECTED", "mame", "sf2" }).Kind == CommandKind.GameSelected, "words are case-free");
+        Check(Commands.Parse(new[] { "--frontend-start" }).Kind == CommandKind.FrontEndStart, "leading dashes allowed");
+        Check(Commands.Parse(new[] { "1" }).Kind == CommandKind.Unknown, "no number commands");
+        Check(Commands.Parse(Array.Empty<string>()).Kind == CommandKind.Unknown, "nothing is unknown");
+        var set = Commands.SetItems(new[] { "P1B1=Red", "P1B2=#0000FF", "junk", "P1B3=notacolour" }, new Palette());
+        Check(set.Count == 2 && set["p1b2"] == new Rgb(0, 0, 255), "set reads button=colour pairs and skips the rest");
+    }
+
+    static void EngineRuns()
+    {
+        var c = new ConfigFolder(TempConfig());
+        var sim = new SimulatedBoard(BoardKind.UltimateIo, 1);
+        var log = new List<string>();
+        using var engine = new Engine(new Panel(new[] { sim }), c, m => { lock (log) log.Add(m); });
+
+        engine.Handle(Commands.Parse(new[] { "light", "snes", "smw" }));
+        engine.Running.Wait(1000);
+        Check(sim.Levels[0] == 0xE0 && sim.Levels[6] == 255 && sim.Levels[3] == 0, "light shows a game straight away");
+
+        engine.Handle(Commands.Parse(new[] { "off" }));
+        engine.Running.Wait(1000);
+        int before = sim.Updates;
+        engine.Handle(Commands.Parse(new[] { "game-selected", "snes", "smw" }));
+        Thread.Sleep(80);
+        engine.Handle(Commands.Parse(new[] { "game-selected", "snes", "zelda" }));
+        Check(sim.Updates == before, "scrolling past a game before the delay lights nothing");
+        engine.Running.Wait(2000);
+        Check(sim.Levels[0] == 255 && sim.Levels[1] == 255 && sim.Levels[4] == 255, "lights where you stop, after the delay");
+
+        engine.Handle(Commands.Parse(new[] { "animation", "blink" }));
+        Check(engine.Running.Wait(2000), "a non-looping animation finishes");
+        Check(sim.Levels[3] == 255 && sim.Levels[2] == 0, "and leaves its last frame showing");
+
+        engine.Handle(Commands.Parse(new[] { "set", "P1B1=Green" }));
+        engine.Running.Wait(1000);
+        Check(sim.Levels[1] == 255 && sim.Levels[3] == 0, "set lights one button, others off");
+
+        engine.Handle(Commands.Parse(new[] { "game-start", "snes", "smw" }));
+        engine.Running.Wait(1000);
+        Check(engine.State.Contains("smw") && sim.Levels[0] == 0xE0, "game start lights the game");
+
+        engine.Handle(Commands.Parse(new[] { "animation", "nothere" }));
+        engine.Running.Wait(1000);
+        lock (log) Check(log.Any(l => l.Contains("no animation called nothere")), "missing animations are logged");
+
+        Check(!engine.Handle(Commands.Parse(new[] { "quit" })), "quit says stop");
+        engine.Running.Wait(1000);
+        Check(sim.Levels.All(v => v == 0), "and turns everything off");
+    }
+
+    static void PipeRoundTrip()
+    {
+        var pipe = "BatLedLightsTest" + Guid.NewGuid().ToString("N")[..8];
+        Check(!Host.Send(new[] { "off" }, pipe, 100), "no running copy: send says so");
+
+        var c = new ConfigFolder(TempConfig());
+        var sim = new SimulatedBoard(BoardKind.UltimateIo, 1);
+        var engine = new Engine(new Panel(new[] { sim }), c);
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var server = Task.Run(() => Host.Serve(engine, new[] { "light", "snes", "smw" }, stop.Token, pipe));
+
+        Thread.Sleep(200);
+        Check(sim.Levels[0] == 0xE0, "the first copy runs its own command");
+        bool sent = false;
+        for (int i = 0; i < 20 && !sent; i++) { sent = Host.Send(new[] { "set", "P1B2=Blue" }, pipe, 200); if (!sent) Thread.Sleep(50); }
+        Check(sent, "a second call reaches the running copy");
+        Thread.Sleep(300);
+        Check(sim.Levels[5] == 255 && sim.Levels[0] == 0, "and its command is carried out");
+
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        for (int i = 0; i < 19; i++) Host.Send(new[] { "set", "P1B1=Red" }, pipe, 500);
+        Host.Send(new[] { "set", "P1B1=Blue" }, pipe, 500);
+        Check(sw.ElapsedMilliseconds < 2000, $"handing over is quick ({sw.ElapsedMilliseconds / 20.0:0.#} ms each)");
+        Thread.Sleep(500);
+        Check(sim.Levels[2] == 255 && sim.Levels[0] == 0, "commands sent close together all arrive, the last one wins");
+
+        bool quitSent = Host.Send(new[] { "quit" }, pipe, 1000);
+        Check(quitSent, "quit reaches the running copy");
+        Check(server.Wait(3000), "quit stops the running copy");
+    }
+}

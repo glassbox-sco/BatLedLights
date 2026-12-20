@@ -1,0 +1,34 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BatLedLights.Core", "BatLedLights.Core\BatLedLights.Core.csproj", "{DC8662A9-CEA5-4CC9-94E3-4DAF0FDA16B3}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BatLedLights", "BatLedLights\BatLedLights.csproj", "{129BB003-1762-490C-8F08-7CD95ADE5976}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BatLedLights.SelfTest", "BatLedLights.SelfTest\BatLedLights.SelfTest.csproj", "{24E8A0FB-B26E-49CC-AE83-0E581EFA359E}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{DC8662A9-CEA5-4CC9-94E3-4DAF0FDA16B3}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{DC8662A9-CEA5-4CC9-94E3-4DAF0FDA16B3}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{DC8662A9-CEA5-4CC9-94E3-4DAF0FDA16B3}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{DC8662A9-CEA5-4CC9-94E3-4DAF0FDA16B3}.Release|Any CPU.Build.0 = Release|Any CPU
+		{129BB003-1762-490C-8F08-7CD95ADE5976}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{129BB003-1762-490C-8F08-7CD95ADE5976}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{129BB003-1762-490C-8F08-7CD95ADE5976}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{129BB003-1762-490C-8F08-7CD95ADE5976}.Release|Any CPU.Build.0 = Release|Any CPU
+		{24E8A0FB-B26E-49CC-AE83-0E581EFA359E}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{24E8A0FB-B26E-49CC-AE83-0E581EFA359E}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{24E8A0FB-B26E-49CC-AE83-0E581EFA359E}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{24E8A0FB-B26E-49CC-AE83-0E581EFA359E}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+EndGlobal
