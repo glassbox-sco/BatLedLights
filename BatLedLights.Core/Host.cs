@@ -97,7 +97,27 @@ public static class Host
         var boards = BoardFinder.Open(problems);
         foreach (var p in problems) log("Couldn't open " + p);
         log(boards.Count == 0 ? "No Ultimarc LED boards found." : "Boards: " + string.Join(", ", boards.Select(b => b.Name)));
+        foreach (var b in boards.OfType<UltimarcBoard>()) log($"  {b.Name}: updated {b.Link}");
+        foreach (var other in OtherLightPrograms())
+            log($"Warning: {other} is running too. Two programs driving the same board make the lights flicker; close it.");
         return boards;
+    }
+
+    /// <summary>Other programs that drive LED boards and would fight over them, if any are running.</summary>
+    public static List<string> OtherLightPrograms()
+    {
+        var found = new List<string>();
+        foreach (var name in new[] { "LEDBlinky", "LEDSpicer", "ledspicerd" })
+        {
+            try
+            {
+                var p = System.Diagnostics.Process.GetProcessesByName(name);
+                if (p.Length > 0) found.Add(name);
+                foreach (var x in p) x.Dispose();
+            }
+            catch (Exception) { /* can't look; carry on */ }
+        }
+        return found;
     }
 }
 

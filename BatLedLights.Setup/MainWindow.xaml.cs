@@ -298,6 +298,13 @@ public partial class MainWindow : Window
                 : "Give each one a name so you can tell them apart. Two boards of the same kind need different board numbers, set with Ultimarc's own tool.";
             StatusText.Text = _found.Count == 1 ? _cabinet.NameOf(_found[0].Kind, _found[0].Id) + " found" : $"{_found.Count} LED boards found";
         }
+        var others = Host.OtherLightPrograms();
+        if (others.Count > 0)
+        {
+            StatusText.Text = $"{string.Join(" and ", others)} is running";
+            BoardsText.Text = $"{string.Join(" and ", others)} is running too. Two programs driving the same board make the lights flicker, so close it (and switch off its RetroBat scripts on the Settings tab). " + BoardsText.Text;
+        }
+
         var listed = new List<(BoardKind Kind, int Id)>(_found);
         foreach (var b in _cabinet.Buttons) if (!listed.Contains((b.Board, b.BoardId))) listed.Add((b.Board, b.BoardId));
         BoardNames.ItemsSource = listed.Select(f => new FoundBoard

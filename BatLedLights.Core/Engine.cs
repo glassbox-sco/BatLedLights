@@ -232,15 +232,27 @@ public sealed class Engine : IDisposable
         do await Frames(anim, ct); while (anim.Loop);
     }
 
+    bool _warnedSlow;
+
     async Task Frames(Animation anim, CancellationToken ct)
     {
         var cabinet = _config.Cabinet;
         var palette = _config.Palette;
+        int brightness = _config.Settings.Brightness;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         foreach (var f in anim.Frames)
         {
             ct.ThrowIfCancellationRequested();
-            _panel.Show(cabinet, f.Resolve(cabinet, palette), _config.Settings.Brightness);
-            await Task.Delay(Math.Max(f.Ms, 10), ct);
+            var started = clock.Elapsed;
+            _panel.Show(cabinet, f.Resolve(cabinet, palette), brightness);
+            var took = clock.Elapsed - started;
+            if (!_warnedSlow && took.TotalMilliseconds > Math.Max(f.Ms, 10))
+            {
+                _warnedSlow = true;
+                _log($"  a frame took {took.TotalMilliseconds:0} ms to send, longer than its {f.Ms} ms: the board is slow to update");
+            }
+            var wait = TimeSpan.FromMilliseconds(Math.Max(f.Ms, 10)) - took;
+            if (wait > TimeSpan.Zero) await Task.Delay(wait, ct);
         }
     }
 

@@ -54,8 +54,18 @@ public sealed class UltimarcBoard : ILedBoard
     public string Name => $"{UltimarcProtocol.DisplayName(Kind)} #{Id}";
     public IReadOnlyList<byte> Levels => _levels;
 
+    /// <summary>How this board is being updated, for the log.</summary>
+    public string Link => _writer.HasBulk
+        ? (_writer.HasCommands ? "all LEDs in one report" : "all LEDs in one report (no single-LED interface)")
+        : _writer.HasCommands ? "LED by LED (no all-at-once interface found)" : "no way to send to it";
+
+    /// <summary>Updates sent, and how long the slowest took, for spotting a slow board.</summary>
+    public int Sent { get; private set; }
+    public TimeSpan Slowest { get; private set; }
+
     public void Show(IReadOnlyList<byte> levels)
     {
+        var timer = Stopwatch.StartNew();
         lock (_lock)
         {
             var target = new byte[LedCount];
@@ -84,6 +94,8 @@ public sealed class UltimarcBoard : ILedBoard
 
             Array.Copy(target, _levels, LedCount);
             _known = true;
+            Sent++;
+            if (timer.Elapsed > Slowest) Slowest = timer.Elapsed;
         }
     }
 
