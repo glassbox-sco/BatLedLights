@@ -34,6 +34,7 @@ public static class Program
         Section("Wiring wizard", Wizard);
         Section("RetroBat", RetroBat);
         Section("Animation presets", Presets);
+        Section("Importing Colors.ini", ImportColours);
 
         Console.WriteLine($"\n{_passed} passed, {_failed} failed");
         return _failed == 0 ? 0 : 1;
@@ -570,5 +571,43 @@ public static class Program
         Check(AnimationPresets.Make("Rainbow", new Cabinet(), red).Frames.Count > 0, "works with no buttons yet");
         try { AnimationPresets.Make("Nope", cab, red); Check(false, "unknown preset refused"); }
         catch (ArgumentException) { Check(true, "unknown preset refused"); }
+    }
+
+    static void ImportColours()
+    {
+        // A made-up sample in Colors.ini's layout.
+        const string sample = "[gamea]\r\nP1_COIN=Cyan\r\nP1_START=Cyan\r\nP1_BUTTON1=Red\r\nP1_BUTTON2=Black\r\nP1_JOYSTICK=Red\r\nP1_DIAL=Blue\r\n" +
+                              "[gameb]\nP2_START=White\nP2_BUTTON3=Mud\nP1_TRACKBALL=Brown\nP2_TRACKBALL=Blue\n[onlyoff]\nP1_BUTTON1=Black\n";
+        var games = ColorsIniImport.Read(sample);
+        Check(games.Count == 3 && games["GAMEA"]["P1B1"] == "Red" && games["gamea"]["P1START"] == "Cyan" && games["gamea"]["P1COIN"] == "Cyan", "reads games and renames controls");
+        Check(!games["gamea"].ContainsKey("P1B2") && games["gamea"]["P1JOY"] == "Red" && games["gamea"].Count == 4, "black is off, joysticks kept, dials skipped");
+        Check(games["gameb"]["TRACKBALL"] == "Brown" && games["gameb"]["TRACKBALL1"] == "Brown" && games["gameb"]["TRACKBALL2"] == "Blue", "trackballs for one or two");
+        Check(ColorsIniImport.Names("P1_STICK").Single() == "P1JOY" && !ColorsIniImport.Names("P1_LIGHTGUN").Any(), "stick is a joystick; lightguns skipped");
+
+        var list = ColorsIniImport.ReadColourList("[Colors]\nBrown=24,12,0\nRed=48,0,0\nBad=60,0,0\n");
+        Check(list["Brown"] == new Rgb(128, 64, 0) && list["Red"] == new Rgb(255, 0, 0) && !list.ContainsKey("Bad"), "colour list levels 0-48 become 0-255");
+
+        var cfg = new ConfigFolder(TempConfig());
+        var own = new SystemColours();
+        own.Games["gamea"] = new() { ["P1B1"] = "Green" };
+        cfg.Write(cfg.SystemFile("mame"), own);
+        var r = ColorsIniImport.Import(cfg, new[] { "mame", "fbneo" }, sample, "Brown=24,12,0", replace: false);
+        Check(r.Games == 3 && r.Skipped == 2 && r.KeptYours == 1 && r.Added == 3, $"imports into each system, skipping games with no lit buttons, keeping yours (added {r.Added}, kept {r.KeptYours}, skipped {r.Skipped})");
+        Check(cfg.ColoursFor("mame")!.Games["gamea"]["P1B1"] == "Green" && cfg.ColoursFor("fbneo")!.Games["gamea"]["P1B1"] == "Red", "your own colours aren't overwritten");
+        Check(r.NewColours.SequenceEqual(new[] { "Brown" }) && cfg.Palette.Parse("Brown") == new Rgb(128, 64, 0), "colour names it doesn't know come from the colour list");
+        Check(r.UnknownColours.SequenceEqual(new[] { "Mud" }) && !cfg.ColoursFor("mame")!.Games["gameb"].ContainsKey("P2B3"), "colours with no value anywhere are left out and reported");
+        Check(cfg.GameColours("mame", "gameb")["P2START"] == new Rgb(255, 255, 255), "the lights use the imported colours");
+        var again = ColorsIniImport.Import(cfg, new[] { "mame" }, sample, null, replace: true);
+        Check(again.Replaced == 2 && cfg.ColoursFor("mame")!.Games["gamea"]["P1B1"] == "Red", "replace overwrites when asked");
+
+        // A real Colors.ini, only where one has been provided for testing. It isn't part of the project.
+        var real = Environment.GetEnvironmentVariable("BATLED_COLORS_INI");
+        if (real != null && File.Exists(real))
+        {
+            var all = ColorsIniImport.Read(File.ReadAllText(real));
+            Check(all.Count > 1000 && all.Values.Any(g => g.ContainsKey("P1JOY")), $"a real Colors.ini reads ({all.Count} games)");
+            var rc = ColorsIniImport.Import(new ConfigFolder(TempConfig()), new[] { "mame" }, File.ReadAllText(real), null, false);
+            Console.WriteLine($"        real file: {rc.Added} added, {rc.Skipped} skipped, unknown colours: {string.Join(", ", rc.UnknownColours)}");
+        }
     }
 }

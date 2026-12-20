@@ -539,6 +539,21 @@ public partial class MainWindow : Window
         FillGames();
     }
 
+    void ImportMame_Click(object sender, RoutedEventArgs e)
+    {
+        var import = new ImportWindow(_config) { Owner = this };
+        import.ShowDialog();
+        if (!import.Imported) return;
+        BuildPalettes();
+        LoadColours();
+        var keep = _systemKey;
+        LoadSystems();
+        if (SystemsBox.ItemsSource is IEnumerable<SystemChoice> list)
+            SystemsBox.SelectedItem = list.FirstOrDefault(x => x.Key.Equals(keep, StringComparison.OrdinalIgnoreCase)) ?? SystemsBox.SelectedItem;
+        SystemsBox_SelectionChanged(SystemsBox, null!);
+        Saved("the imported MAME colours");
+    }
+
     void GameSearch_TextChanged(object sender, TextChangedEventArgs e) => FillGames();
 
     void FillGames()

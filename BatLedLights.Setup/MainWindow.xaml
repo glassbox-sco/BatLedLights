@@ -239,6 +239,8 @@
                 <TextBlock Style="{StaticResource FieldLabel}" Text="System"/>
                 <ComboBox x:Name="SystemsBox" Margin="0,4,0,10" DisplayMemberPath="Title" SelectionChanged="SystemsBox_SelectionChanged"/>
                 <TextBox x:Name="GameSearch" TextChanged="GameSearch_TextChanged" Margin="0,0,0,8" ToolTip="Search games"/>
+                <Button Content="Import MAME colours..." Click="ImportMame_Click" Margin="0,0,0,10" HorizontalAlignment="Left"
+                        ToolTip="Copy the original cabinet colours for MAME games from a Colors.ini on this PC"/>
               </StackPanel>
               <TextBlock x:Name="GamesNote" DockPanel.Dock="Bottom" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,8,0,0"/>
               <ListBox x:Name="GamesList" SelectionChanged="GamesList_SelectionChanged">

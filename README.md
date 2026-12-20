@@ -21,7 +21,8 @@ Open **BatLedLightsSetup.exe** (or double-click BatLedLights.exe, which opens it
 - **Cabinet**: say how many players, buttons, Start and Coin buttons, lit joysticks, lit trackballs and menu
   buttons you have, then let the wiring wizard go through the board port by port to find which is which.
 - **Games**: pick a system and a game, then paint its buttons. Each system has a default for games without
-  colours of their own.
+  colours of their own. **Import MAME colours** copies the original cabinet colours for MAME games from a Colors.ini
+  you already have (it comes with LEDBlinky); the file is read where it is and isn't part of BatLedLights.
 - **Animations**: start from a ready-made effect (Random colours, Confetti, Rainbow, Rainbow wave, Wave, Breathing,
   Chase, Scanner, Sparkle, Fire, Police, Press Start, Colour flash) built for your buttons, or make your own frame by frame, and play them
   in the window or on the cabinet.
