@@ -185,6 +185,8 @@
     </Style>
 
     <Style TargetType="TabItem">
+      <!-- A tab's page takes its text colour from the tab, which Windows makes black unless told otherwise -->
+      <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="TabItem">

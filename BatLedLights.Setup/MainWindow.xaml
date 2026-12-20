@@ -193,8 +193,8 @@
                         AlternatingRowBackground="{StaticResource PanelAltBrush}"
                         CellEditEnding="WiringGrid_CellEditEnding">
                 <DataGrid.Columns>
-                  <DataGridTextColumn Header="Button" Binding="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Width="*" EditingElementStyle="{StaticResource CellEdit}"/>
-                  <DataGridComboBoxColumn x:Name="BoardColumn" Header="Board" SelectedItemBinding="{Binding Board}" Width="150">
+                  <DataGridTextColumn Header="Button" Binding="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Width="*" MinWidth="110" EditingElementStyle="{StaticResource CellEdit}"/>
+                  <DataGridComboBoxColumn x:Name="BoardColumn" Header="Board" SelectedItemBinding="{Binding Board}" Width="130">
                     <DataGridComboBoxColumn.EditingElementStyle>
                       <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}"/>
                     </DataGridComboBoxColumn.EditingElementStyle>
