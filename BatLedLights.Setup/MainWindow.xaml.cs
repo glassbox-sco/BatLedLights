@@ -45,7 +45,11 @@ public partial class MainWindow : Window
             if (_setup.RetroBatFolder.Length > 0) _setup.Save(_config);
         }
 
-        BoardColumn.ItemsSource = Enum.GetValues<BoardKind>();
+        var ports = new[] { "" }.Concat(Enumerable.Range(1, 96).Select(n => n.ToString())).ToList();
+        RedColumn.ItemsSource = ports;
+        GreenColumn.ItemsSource = ports;
+        BlueColumn.ItemsSource = ports;
+        WhiteColumn.ItemsSource = ports;
 
         LiveBox.IsChecked = _setup.LiveOnCabinet;
         AutoUpdateBox.IsChecked = _setup.CheckForUpdates;
@@ -221,6 +225,18 @@ public partial class MainWindow : Window
         WiringGrid.CommitEdit(DataGridEditingUnit.Row, true);
     }
 
+    /// <summary>A board or port changed by hand is no longer one the wizard checked.</summary>
+    void WiringGrid_BeginningEdit(object? sender, DataGridBeginningEditEventArgs e)
+    {
+        if (e.Column.SortMemberPath != "Name" && e.Row.Item is WiringRow row) row.Assigned = false;
+    }
+
+    /// <summary>Dropdowns in the list open straight away, rather than needing a second click.</summary>
+    void WiringGrid_PreparingCellForEdit(object? sender, DataGridPreparingCellForEditEventArgs e)
+    {
+        if (e.EditingElement is ComboBox box) box.IsDropDownOpen = true;
+    }
+
     void WiringGrid_CellEditEnding(object? sender, DataGridCellEditEndingEventArgs e)
     {
         if (e.EditAction == DataGridEditAction.Commit)
@@ -280,12 +296,16 @@ public partial class MainWindow : Window
                 : "Give each one a name so you can tell them apart. Two boards of the same kind need different board numbers, set with Ultimarc's own tool.";
             StatusText.Text = _found.Count == 1 ? _cabinet.NameOf(_found[0].Kind, _found[0].Id) + " found" : $"{_found.Count} LED boards found";
         }
-        BoardNames.ItemsSource = _found.Select(f => new FoundBoard
+        var listed = new List<(BoardKind Kind, int Id)>(_found);
+        foreach (var b in _cabinet.Buttons) if (!listed.Contains((b.Board, b.BoardId))) listed.Add((b.Board, b.BoardId));
+        BoardNames.ItemsSource = listed.Select(f => new FoundBoard
         {
             Kind = f.Kind, Id = f.Id,
-            Plain = $"{UltimarcProtocol.DisplayName(f.Kind)} #{f.Id}",
+            Plain = $"{UltimarcProtocol.DisplayName(f.Kind)} #{f.Id}" + (_found.Contains(f) ? "" : "  (in your wiring, not plugged in)"),
             Name = _cabinet.Boards.FirstOrDefault(b => b.Board == f.Kind && b.BoardId == f.Id)?.Name ?? "",
         }).ToList();
+        if (_found.Count == 0 && listed.Count > 0)
+            BoardsText.Text = "None plugged in. You can still name the boards your wiring uses, and set everything up here to try on the cabinet later.";
         FillBoardChoices();
     }
 
@@ -308,6 +328,7 @@ public partial class MainWindow : Window
         var first = _cabinet.Buttons.FirstOrDefault();
         var newPick = Keep(NewBoard) ?? (first != null ? choices.FirstOrDefault(c => c.Kind == first.Board && c.Id == first.BoardId) : null) ?? choices[0];
         var findPick = Keep(FindBoard) ?? choices[0];
+        BoardColumn.ItemsSource = keys.Select(k => new BoardOption(BoardOption.KeyOf(k.Kind, k.Id), _cabinet.NameOf(k.Kind, k.Id))).ToList();
         NewBoard.ItemsSource = choices;
         NewBoard.SelectedItem = newPick;
         FindBoard.ItemsSource = choices;

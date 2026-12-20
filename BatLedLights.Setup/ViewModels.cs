@@ -93,6 +93,16 @@ public sealed class WiringRow
     public string White { get; set; } = "";
     public bool Assigned { get; set; }
 
+    /// <summary>"UltimateIo:1": the board and its number together, for the Board dropdown.</summary>
+    public string BoardKey
+    {
+        get => BoardOption.KeyOf(Board, Math.Max(1, Num(BoardId)));
+        set
+        {
+            if (BoardOption.Parse(value) is { } k) { Board = k.Kind; BoardId = k.Id.ToString(); }
+        }
+    }
+
     public string Status => Assigned ? "assigned" : "";
 
     static string Port(int p) => p > 0 ? p.ToString() : "";
@@ -112,6 +122,18 @@ public sealed class WiringRow
 }
 
 public sealed record BoardChoice(BoardKind Kind, int Id, string Name);
+
+/// <summary>One entry in the wiring list's Board dropdown.</summary>
+public sealed record BoardOption(string Key, string Name)
+{
+    public static string KeyOf(BoardKind kind, int id) => $"{kind}:{id}";
+
+    public static (BoardKind Kind, int Id)? Parse(string? key)
+    {
+        var parts = (key ?? "").Split(':');
+        return parts.Length == 2 && Enum.TryParse<BoardKind>(parts[0], out var k) && int.TryParse(parts[1], out var id) ? (k, id) : null;
+    }
+}
 
 /// <summary>A board that was found, with the name the user gave it.</summary>
 public sealed class FoundBoard

@@ -34,6 +34,12 @@
       </Border>
     </DataTemplate>
 
+    <!-- Dropdowns inside the wiring list: dark, compact, and they open with one click -->
+    <Style x:Key="GridCombo" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+      <Setter Property="MinHeight" Value="26"/>
+      <Setter Property="MaxDropDownHeight" Value="320"/>
+    </Style>
+
     <ItemsPanelTemplate x:Key="PlayersGrid">
       <UniformGrid Columns="{Binding Tag, RelativeSource={RelativeSource AncestorType=ItemsControl}}"/>
     </ItemsPanelTemplate>
@@ -133,7 +139,7 @@
                 <StackPanel>
                   <DockPanel>
                     <Button DockPanel.Dock="Right" Content="Look again" Click="RefreshBoards_Click"/>
-                    <TextBlock Style="{StaticResource CardTitle}" Text="LED boards plugged in"/>
+                    <TextBlock Style="{StaticResource CardTitle}" Text="LED boards"/>
                   </DockPanel>
                   <TextBlock x:Name="BoardsText" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,6,0,0" Text="Looking..."/>
                   <ItemsControl x:Name="BoardNames" Margin="0,4,0,0">
@@ -157,7 +163,7 @@
               <StackPanel DockPanel.Dock="Top">
                 <TextBlock Style="{StaticResource CardTitle}" Text="Wiring"/>
                 <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,8"
-                           Text="Which board ports light each button. Pick a button and press a colour to check it lights the right way, or light ports one at a time to find out which is which."/>
+                           Text="Which board ports light each button. Click a cell to pick a board or port from its list, use the wiring wizard to go through the ports one by one, or pick a button and press a colour to check it."/>
               </StackPanel>
 
               <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
@@ -193,19 +199,17 @@
                         Background="{StaticResource InputBrush}" BorderBrush="{StaticResource LineBrush}"
                         Foreground="{StaticResource TextBrush}" RowBackground="{StaticResource PanelBrush}"
                         AlternatingRowBackground="{StaticResource PanelAltBrush}"
-                        CellEditEnding="WiringGrid_CellEditEnding">
+                        CellEditEnding="WiringGrid_CellEditEnding" BeginningEdit="WiringGrid_BeginningEdit"
+                        PreparingCellForEdit="WiringGrid_PreparingCellForEdit">
                 <DataGrid.Columns>
                   <DataGridTextColumn Header="Button" Binding="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Width="*" MinWidth="110" EditingElementStyle="{StaticResource CellEdit}"/>
-                  <DataGridComboBoxColumn x:Name="BoardColumn" Header="Board" SelectedItemBinding="{Binding Board}" Width="130">
-                    <DataGridComboBoxColumn.EditingElementStyle>
-                      <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}"/>
-                    </DataGridComboBoxColumn.EditingElementStyle>
-                  </DataGridComboBoxColumn>
-                  <DataGridTextColumn Header="No." Binding="{Binding BoardId}" Width="50" EditingElementStyle="{StaticResource CellEdit}"/>
-                  <DataGridTextColumn Header="Red" Binding="{Binding Red}" Width="60" EditingElementStyle="{StaticResource CellEdit}"/>
-                  <DataGridTextColumn Header="Green" Binding="{Binding Green}" Width="60" EditingElementStyle="{StaticResource CellEdit}"/>
-                  <DataGridTextColumn Header="Blue" Binding="{Binding Blue}" Width="60" EditingElementStyle="{StaticResource CellEdit}"/>
-                  <DataGridTextColumn Header="White" Binding="{Binding White}" Width="60" EditingElementStyle="{StaticResource CellEdit}"/>
+                  <DataGridComboBoxColumn x:Name="BoardColumn" Header="Board" SelectedValueBinding="{Binding BoardKey}"
+                                          SelectedValuePath="Key" DisplayMemberPath="Name" Width="170"
+                                          EditingElementStyle="{StaticResource GridCombo}"/>
+                  <DataGridComboBoxColumn x:Name="RedColumn" Header="Red" SelectedItemBinding="{Binding Red}" Width="70" EditingElementStyle="{StaticResource GridCombo}"/>
+                  <DataGridComboBoxColumn x:Name="GreenColumn" Header="Green" SelectedItemBinding="{Binding Green}" Width="70" EditingElementStyle="{StaticResource GridCombo}"/>
+                  <DataGridComboBoxColumn x:Name="BlueColumn" Header="Blue" SelectedItemBinding="{Binding Blue}" Width="70" EditingElementStyle="{StaticResource GridCombo}"/>
+                  <DataGridComboBoxColumn x:Name="WhiteColumn" Header="White" SelectedItemBinding="{Binding White}" Width="70" EditingElementStyle="{StaticResource GridCombo}"/>
                   <DataGridTemplateColumn Header="" Width="90" IsReadOnly="True">
                     <DataGridTemplateColumn.CellTemplate>
                       <DataTemplate>

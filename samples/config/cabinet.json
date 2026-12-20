@@ -256,13 +256,22 @@
       "name": "TRACKBALL",
       "board": "UltimateIo",
       "boardId": 1,
-      "red": 91,
-      "green": 92,
-      "blue": 93,
+      "red": 94,
+      "green": 95,
+      "blue": 96,
       "white": 0
     },
     {
       "name": "EXIT",
+      "board": "UltimateIo",
+      "boardId": 1,
+      "red": 79,
+      "green": 80,
+      "blue": 81,
+      "white": 0
+    },
+    {
+      "name": "SELECT",
       "board": "UltimateIo",
       "boardId": 1,
       "red": 82,
@@ -271,7 +280,7 @@
       "white": 0
     },
     {
-      "name": "SELECT",
+      "name": "PAUSE",
       "board": "UltimateIo",
       "boardId": 1,
       "red": 85,
@@ -280,21 +289,12 @@
       "white": 0
     },
     {
-      "name": "PAUSE",
+      "name": "CONFIGURE",
       "board": "UltimateIo",
       "boardId": 1,
       "red": 88,
       "green": 89,
       "blue": 90,
-      "white": 0
-    },
-    {
-      "name": "CONFIGURE",
-      "board": "UltimateIo",
-      "boardId": 1,
-      "red": 91,
-      "green": 92,
-      "blue": 93,
       "white": 0
     }
   ],
