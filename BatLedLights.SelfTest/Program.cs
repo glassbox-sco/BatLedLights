@@ -390,7 +390,7 @@ public static class Program
 
         var cfg = new ConfigFolder(TempConfig());
         Check(cfg.UserColours["ryu red"] == "#E00000" && cfg.AnimationNames.Single() == "blink", "own colours and animation names listed");
-        Check(cfg.SystemFile("SNES").EndsWith("snes.json") && cfg.SystemFile("n64").EndsWith("n64.json"), "system files found in any case, new ones named as given");
+        Check(cfg.SystemFile("SNES").EndsWith("snes.json", StringComparison.OrdinalIgnoreCase) && File.Exists(cfg.SystemFile("SNES")) && cfg.SystemFile("n64").EndsWith("n64.json"), "system files found in any case, new ones named as given");
         var st = SetupSettings.Load(cfg);
         st.RetroBatFolder = rb;
         st.Save(cfg);
