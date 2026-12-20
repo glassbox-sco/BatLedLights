@@ -525,6 +525,29 @@
 
             <Border Style="{StaticResource Card}" Margin="0,12,0,0">
               <StackPanel>
+                <TextBlock Style="{StaticResource CardTitle}" Text="Connect to RetroBat"/>
+                <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,10"
+                           Text="RetroBat runs a script when it starts, as you move through systems and games, when a game starts and ends, and for the screen saver. Connecting puts a small script there that tells the lights."/>
+                <TextBlock x:Name="RetroBatState" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                <WrapPanel>
+                  <Button x:Name="ConnectButton" Content="Connect" Style="{StaticResource AccentButton}" Click="Connect_Click" Margin="0,0,8,0"/>
+                  <Button x:Name="DisconnectButton" Content="Disconnect" Click="Disconnect_Click"/>
+                </WrapPanel>
+                <Border x:Name="OtherScriptsBox" Background="#3A2A10" BorderBrush="#F5A62B" BorderThickness="1" CornerRadius="8"
+                        Padding="12" Margin="0,12,0,0">
+                  <StackPanel>
+                    <TextBlock x:Name="OtherScriptsText" TextWrapping="Wrap" Foreground="#F5D9A6"/>
+                    <WrapPanel Margin="0,8,0,0">
+                      <Button x:Name="OthersOffButton" Content="Switch them off" Click="OthersOff_Click" Margin="0,0,8,0"/>
+                      <Button x:Name="OthersOnButton" Content="Switch them back on" Click="OthersOn_Click"/>
+                    </WrapPanel>
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}" Margin="0,12,0,0">
+              <StackPanel>
                 <TextBlock Style="{StaticResource CardTitle}" Text="Tray icon"/>
                 <CheckBox x:Name="TrayBox" Content="Show an icon by the clock while the lights are running" Margin="0,4,0,0" Click="TrayBox_Click"/>
                 <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,12"

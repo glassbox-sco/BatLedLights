@@ -75,6 +75,7 @@ public partial class MainWindow : Window
         LoadAnimations();
         LoadWhen();
         LoadColours();
+        ShowRetroBatState();
         _ready = true;
 
         if (_shots != null) { await TakeShots(_shots); return; }
@@ -1103,6 +1104,7 @@ public partial class MainWindow : Window
         _setup.RetroBatFolder = folder;
         _setup.Save(_config);
         LoadSystems();
+        ShowRetroBatState();
     }
 
     static void Open(string path)
@@ -1139,6 +1141,99 @@ public partial class MainWindow : Window
     }
 
     void UpdateButton_Click(object sender, RoutedEventArgs e) => Open(UpdateButton.Tag as string ?? AppInfo.ReleasesUrl);
+
+    void ShowRetroBatState()
+    {
+        var rb = _setup.RetroBatFolder;
+        bool found = rb.Length > 0 && Directory.Exists(RetroBatGames.RomsFolder(rb));
+        ConnectButton.IsEnabled = found;
+        DisconnectButton.IsEnabled = false;
+        OtherScriptsBox.Visibility = Visibility.Collapsed;
+        if (!found)
+        {
+            RetroBatState.Text = "RetroBat wasn't found. Choose its folder above first.";
+            return;
+        }
+
+        RetroBatScripts.State state;
+        try { state = RetroBatScripts.Check(rb); }
+        catch (Exception ex) { RetroBatState.Text = "Couldn't look at RetroBat's scripts: " + ex.Message; return; }
+
+        bool sameExe = state.ExeInScripts != null && string.Equals(Path.GetFullPath(state.ExeInScripts), Path.GetFullPath(EngineLink.ExePath), StringComparison.OrdinalIgnoreCase);
+        if (state.Connected && sameExe)
+        {
+            RetroBatState.Text = "Connected. RetroBat tells the lights what's happening.";
+            ConnectButton.Content = "Connect again";
+        }
+        else if (state.Connected || state.PartlyConnected)
+        {
+            RetroBatState.Text = state.ExeInScripts != null && !sameExe
+                ? $"Connected to a BatLedLights in another folder ({state.ExeInScripts}). Connect again to use this one."
+                : "Only partly connected. Connect again to finish.";
+            ConnectButton.Content = "Connect again";
+        }
+        else
+        {
+            RetroBatState.Text = "Not connected yet.";
+            ConnectButton.Content = "Connect";
+        }
+        DisconnectButton.IsEnabled = state.Connected || state.PartlyConnected;
+
+        var off = Directory.Exists(RetroBatScripts.ScriptsFolder(rb)) &&
+                  Directory.GetDirectories(RetroBatScripts.ScriptsFolder(rb))
+                      .Any(d => File.Exists(Path.Combine(d, RetroBatScripts.OtherScriptName + RetroBatScripts.SwitchedOff)));
+        if (state.OtherScripts.Count > 0)
+        {
+            OtherScriptsBox.Visibility = Visibility.Visible;
+            OtherScriptsText.Text = $"RetroBat also has {state.OtherScripts.Count} BatLedBlinky script{(state.OtherScripts.Count == 1 ? "" : "s")} that send the same events to LEDBlinky. With both running they'll fight over the lights. Switching them off renames them, so they can be switched back on.";
+            OthersOffButton.Visibility = Visibility.Visible;
+            OthersOnButton.Visibility = Visibility.Collapsed;
+        }
+        else if (off)
+        {
+            OtherScriptsBox.Visibility = Visibility.Visible;
+            OtherScriptsText.Text = "BatLedBlinky's LEDBlinky scripts are switched off.";
+            OthersOffButton.Visibility = Visibility.Collapsed;
+            OthersOnButton.Visibility = Visibility.Visible;
+        }
+    }
+
+    void Connect_Click(object sender, RoutedEventArgs e)
+    {
+        if (!File.Exists(EngineLink.ExePath))
+        {
+            Problem("BatLedLights.exe needs to be in the same folder as this window before RetroBat can be connected to it.");
+            return;
+        }
+        try
+        {
+            RetroBatScripts.Connect(_setup.RetroBatFolder, EngineLink.ExePath);
+            Saved("the RetroBat connection");
+        }
+        catch (Exception ex) { Problem("Couldn't add the scripts: " + ex.Message); }
+        ShowRetroBatState();
+    }
+
+    void Disconnect_Click(object sender, RoutedEventArgs e)
+    {
+        try { RetroBatScripts.Disconnect(_setup.RetroBatFolder); FooterText.Text = "RetroBat is no longer connected."; }
+        catch (Exception ex) { Problem("Couldn't remove the scripts: " + ex.Message); }
+        ShowRetroBatState();
+    }
+
+    void OthersOff_Click(object sender, RoutedEventArgs e)
+    {
+        try { RetroBatScripts.SwitchOtherScriptsOff(_setup.RetroBatFolder); FooterText.Text = "The LEDBlinky scripts are switched off."; }
+        catch (Exception ex) { Problem("Couldn't switch them off: " + ex.Message); }
+        ShowRetroBatState();
+    }
+
+    void OthersOn_Click(object sender, RoutedEventArgs e)
+    {
+        try { RetroBatScripts.SwitchOtherScriptsOn(_setup.RetroBatFolder); FooterText.Text = "The LEDBlinky scripts are switched back on."; }
+        catch (Exception ex) { Problem("Couldn't switch them on: " + ex.Message); }
+        ShowRetroBatState();
+    }
 
     void TrayBox_Click(object sender, RoutedEventArgs e)
     {

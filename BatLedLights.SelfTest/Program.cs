@@ -32,6 +32,7 @@ public static class Program
         Section("Background copy", PipeRoundTrip);
         Section("Setup window helpers", SetupHelpers);
         Section("Wiring wizard", Wizard);
+        Section("RetroBat", RetroBat);
 
         Console.WriteLine($"\n{_passed} passed, {_failed} failed");
         return _failed == 0 ? 0 : 1;
@@ -464,5 +465,45 @@ public static class Program
         var end = new WiringWizard(Cabinet.InOrder(new[] { "A" }), BoardKind.NanoLed, 1, 60);
         end.Nothing();
         Check(end.Finished, "finished after the last port");
+    }
+
+    static void RetroBat()
+    {
+        var start = Commands.Parse(new[] { "retrobat", "game-start", @"C:\RetroBat\roms\snes\smw.sfc", "smw", "Super Mario World" });
+        Check(start == new Command(CommandKind.GameStart, "snes", "smw"), "game-start: system and game from the rom path");
+        var sel = Commands.Parse(new[] { "retrobat", "game-selected", "mame", @"D:\RetroBat\roms\mame\sf2.zip", "Street Fighter II" });
+        Check(sel == new Command(CommandKind.GameSelected, "mame", "sf2"), "game-selected: same, whatever the order");
+        Check(Commands.Parse(new[] { "retrobat", "game-selected", @"E:\Games\RetroBat\roms\ps2\God of War\" }) == new Command(CommandKind.GameSelected, "ps2", "God of War"),
+            "a game in a folder");
+        Check(Commands.Parse(new[] { "retrobat", "game-start", "./roms/n64/mario kart 64.z64" }) == new Command(CommandKind.GameStart, "n64", "mario kart 64"), "forward slashes");
+        Check(Commands.Parse(new[] { "retrobat", "system-selected", "snes" }) == new Command(CommandKind.SystemSelected, "snes"), "system-selected");
+        Check(Commands.Parse(new[] { "retrobat", "startup" }).Kind == CommandKind.FrontEndStart && Commands.Parse(new[] { "retrobat", "quit" }).Kind == CommandKind.FrontEndQuit, "startup and quit");
+        Check(Commands.Parse(new[] { "retrobat", "game-end", @"C:\RetroBat\roms\snes\smw.sfc" }).Kind == CommandKind.GameStop, "game-end");
+        Check(Commands.Parse(new[] { "retrobat", "screensaver-start" }).Kind == CommandKind.ScreenSaverStart, "screen saver");
+        Check(Commands.Parse(new[] { "retrobat", "game-selected" }).Kind == CommandKind.Unknown, "a game event with no game is ignored");
+        Check(Commands.Parse(new[] { "retrobat", "something-new", "x" }).Kind == CommandKind.Unknown, "unknown events ignored");
+        Check(Commands.Parse(new[] { "retrobat", "game-start", @"C:\RetroBat\emulators\x.exe", @"C:\RetroBat\roms\gba\pokemon.gba" }).System == "gba", "program paths aren't taken for games");
+
+        var rb = Path.Combine(Path.GetTempPath(), "rbs-" + Guid.NewGuid().ToString("N"));
+        var scripts = RetroBatScripts.ScriptsFolder(rb);
+        Directory.CreateDirectory(Path.Combine(scripts, "game-start"));
+        Directory.CreateDirectory(Path.Combine(scripts, "game-selected"));
+        File.WriteAllText(Path.Combine(scripts, "game-start", RetroBatScripts.OtherScriptName), "old");
+        File.WriteAllText(Path.Combine(scripts, "game-selected", RetroBatScripts.OtherScriptName), "old");
+        var before = RetroBatScripts.Check(rb);
+        Check(!before.Connected && !before.PartlyConnected && before.OtherScripts.Count == 2, "finds the LEDBlinky scripts before connecting");
+
+        RetroBatScripts.Connect(rb, @"C:\Tools\BatLedLights\BatLedLights.exe");
+        var after = RetroBatScripts.Check(rb);
+        Check(after.Connected && after.ExeInScripts == @"C:\Tools\BatLedLights\BatLedLights.exe", "connects every event, and remembers which exe");
+        var bat = File.ReadAllText(Path.Combine(scripts, "game-selected", RetroBatScripts.ScriptName));
+        Check(bat.Contains("retrobat game-selected %*") && bat.Contains("\r\n") && bat.Contains("exit /b 0"), "the script passes everything on with Windows line endings");
+
+        Check(RetroBatScripts.SwitchOtherScriptsOff(rb) == 2 && RetroBatScripts.Check(rb).OtherScripts.Count == 0, "LEDBlinky scripts switched off");
+        Check(File.Exists(Path.Combine(scripts, "game-start", RetroBatScripts.OtherScriptName + ".off")), "by renaming, so it can be undone");
+        Check(RetroBatScripts.SwitchOtherScriptsOn(rb) == 2 && RetroBatScripts.Check(rb).OtherScripts.Count == 2, "and switched back on");
+
+        Check(RetroBatScripts.Disconnect(rb) == RetroBatScripts.Events.Length && !RetroBatScripts.Check(rb).Connected, "disconnect removes only ours");
+        Check(File.Exists(Path.Combine(scripts, "game-start", RetroBatScripts.OtherScriptName)), "leaving other scripts alone");
     }
 }

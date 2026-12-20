@@ -38,6 +38,7 @@ public sealed record Command(CommandKind Kind, string System = "", string Game =
 ///   animation &lt;name&gt;
 ///   set P1B1=Red P2B3=#00FF00 ...         (other buttons go off)
 ///   port &lt;board&gt; &lt;id&gt; &lt;port&gt;            (only that port lit, for finding the wiring)
+///   retrobat &lt;event&gt; ...                 (what RetroBat's scripts send; see RetroBatScripts)
 ///   off | quit
 /// </summary>
 public static class Commands
@@ -64,6 +65,7 @@ public static class Commands
             "port" => new(CommandKind.Port, Items: args.Skip(1).ToList()),
             "off" => new(CommandKind.Off),
             "quit" => new(CommandKind.Quit),
+            "retrobat" => RetroBatScripts.ToCommand(A(1), args.Skip(2).ToList()),
             _ => new(CommandKind.Unknown, Text: string.Join(" ", args)),
         };
     }
